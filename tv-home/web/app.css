@@ -3110,3 +3110,48 @@ html.redesign.lighter, html.redesign.old-engine {
    redesign stream draws them */
 .rd-scrim { display: none; }
 html.redesign .rd-scrim { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 0; pointer-events: none; }
+
+/* ==== redesign: wallpaper ==== */
+/* Layer 1, the wallpaper (#scenes), in the new layout: an independent full-screen layer that only shows photos.
+   No glass clock, waterline copy, cut-out or per-scene shade is drawn in a scene (app.js buildScenes leaves them
+   out; these rules hide any left from a design that was on), and no foreground size or focus moves a photo. */
+html.redesign .scene .gclock, html.redesign .scene .fg, html.redesign .scene .shade { display: none; }
+/* one Immich photo far from 16:9 (app.js wallFit: under 1.45 or over 2.2, portraits too) is shown whole, centred,
+   over a soft dark copy of itself; one close to 16:9 fills the screen (cover, centred) as before */
+html.redesign .scene.fit { background: #0b0b0e; }
+html.redesign .scene.fit .sbg { object-fit: contain; object-position: 50% 50%; }
+html.redesign .scene.fit .sblur[src] { display: block; }
+/* the soft copy reaches past the screen's edges instead of being scaled (no transform), so its blur has no
+   light rim and frost.js can draw it under the glass */
+html.redesign .scene .sblur {
+  top: -6%; left: -6%; right: auto; bottom: auto; width: 112%; height: 112%; transform: none;
+  filter: blur(2.5rem) brightness(0.36) saturate(1.05);
+}
+html.redesign.lighter .scene.fit .sblur, html.redesign.lighter .scene.portrait .sblur { display: none; }
+/* two portraits side by side: each fills its half, centred across and a little above the middle (faces); a
+   half whose photo would lose more than about a quarter (app.js wallHalfFit) is shown whole on the dark backdrop */
+html.redesign .scene.pair { background-color: #0b0b0e; background-image: radial-gradient(ellipse at 50% 40%, #16161b 0%, #0b0b0e 70%); }
+html.redesign .scene.pair .sbg, html.redesign .scene.pair .sbg2 { object-position: 50% 38%; }
+html.redesign .scene.pair.fit0 .sbg, html.redesign .scene.pair.fit1 .sbg2 { object-fit: contain; object-position: 50% 50%; }
+/* the old full-screen gradient gives way to the redesign's own (.rd-scrim) */
+html.redesign .scrim { display: none; }
+/* Layer 2, the readability gradients: only near the bottom (Continue watching, the dock, the captions) and soft
+   corners behind the clock (top left) and the buttons (top right); the middle of the photo stays clear. Its
+   strength follows how light the photo's lower part is (app.js wallScrim, --rd-scrim-k 0.7 to 1), faded with
+   the photo. frost.js draws the vertical gradient under the glass; the corners are never under a panel. */
+html.redesign .rd-scrim {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 48%, rgba(0, 0, 0, 0.2) 66%, rgba(0, 0, 0, 0.48) 85%, rgba(0, 0, 0, 0.64) 100%);
+  opacity: var(--rd-scrim-k, 0.85); transition: opacity 1600ms ease-in-out;
+}
+html.redesign .rd-scrim::before, html.redesign .rd-scrim::after { content: ""; position: absolute; top: 0; pointer-events: none; }
+html.redesign .rd-scrim::before {
+  left: 0; width: 48%; height: 42%;
+  background: radial-gradient(ellipse 100% 100% at 0% 0%, rgba(0, 0, 0, 0.36) 0%, rgba(0, 0, 0, 0.16) 45%, rgba(0, 0, 0, 0) 78%);
+}
+html.redesign .rd-scrim::after {
+  right: 0; width: 26%; height: 24%;
+  background: radial-gradient(ellipse 100% 100% at 100% 0%, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0.1) 50%, rgba(0, 0, 0, 0) 80%);
+}
+html.redesign[dir="rtl"] .rd-scrim::before { left: auto; right: 0; background: radial-gradient(ellipse 100% 100% at 100% 0%, rgba(0, 0, 0, 0.36) 0%, rgba(0, 0, 0, 0.16) 45%, rgba(0, 0, 0, 0) 78%); }
+html.redesign[dir="rtl"] .rd-scrim::after { right: auto; left: 0; background: radial-gradient(ellipse 100% 100% at 0% 0%, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0.1) 50%, rgba(0, 0, 0, 0) 80%); }
+@media (prefers-reduced-motion: reduce) { html.redesign .rd-scrim { transition: none; } }

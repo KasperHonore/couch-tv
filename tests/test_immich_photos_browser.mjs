@@ -12,7 +12,9 @@
 //  4. built-in scenes: the card shows the scene's name, with no Hide;
 //  5. no picture comes (offline, cold cache): the built-in scenes, not a black screen; a page opened for a guest
 //     (no album in config.js) is not loaded again on every resume, and is once a person takes over;
-//  6. away from the on-TV app nothing of this shows.
+//  6. away from the on-TV app nothing of this shows;
+//  7. the new layout (html.redesign): no clock in the wallpaper, and no picture in it moves, is refitted or changes
+//     while the clock ticks, the focus moves and the rows hide when idle and come back.
 // Needs Playwright (Chromium). Without it the test says so and passes:
 //   COUCHTV_PLAYWRIGHT=<a folder whose node_modules has playwright> node tests/test_immich_photos_browser.mjs
 import { createRequire } from "node:module";
@@ -247,6 +249,47 @@ try {
     }
     await press(page, "ArrowRight", 150); await press(page, "Enter", 100);
     ok(await reload, "guest to a person: the home starts again, to get the album");
+    await page.close();
+  }
+
+  // ---- 7: the new layout (html.redesign): the wallpaper is its own layer. Nothing in #scenes changes, and no
+  // picture moves, while the clock ticks (tv.resume draws the clock again, as coming back from an app does), the
+  // focus moves along the rows and up to the buttons, and the rows hide when idle and come back
+  {
+    const page = await open("ontv=1&immich=1&dockclassic=0&secs=60&idle=5");
+    ok(await page.evaluate(() => document.documentElement.classList.contains("redesign")), "7: the new layout is on");
+    ok(await page.evaluate(() => !document.querySelector("#scenes .gclock, #scenes .fg, #scenes [data-hm]")), "no clock drawn in the wallpaper");
+    const geo = () => page.evaluate(() => {
+      const e = document.querySelector("#scenes .scene.on");
+      return [e].concat([...e.querySelectorAll("img")]).map((x) => {
+        const r = x.getBoundingClientRect(), cs = getComputedStyle(x);
+        return [x.className.replace(/\b(focus)\b/g, ""), r.left, r.top, r.width, r.height, cs.objectFit, cs.objectPosition, cs.transform, x.getAttribute("src") || ""].join(" ");
+      }).join("\n");
+    });
+    await page.evaluate(() => {
+      // (a class list written back unchanged, as the end of the first fade does, is not a change)
+      window.__wallMuts = [];
+      new MutationObserver((ms) => ms.forEach((m) => {
+        if (m.type === "attributes" && m.oldValue === m.target.getAttribute(m.attributeName)) return;
+        window.__wallMuts.push((m.target.className || m.target.nodeName) + ":" + (m.attributeName || m.type) + " was " + m.oldValue);
+      })).observe(document.getElementById("scenes"), { subtree: true, attributes: true, attributeOldValue: true, childList: true });
+    });
+    const before = await geo();
+    await page.evaluate(() => window.tv.resume()); await page.waitForTimeout(400);
+    for (const k of ["ArrowRight", "ArrowRight", "ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown", "ArrowDown", "ArrowRight"]) await press(page, k, 200);
+    const mid = await geo();
+    await page.waitForTimeout(6500);
+    const idle = await page.evaluate(() => document.documentElement.classList.contains("idle-photo"));
+    const during = await geo();
+    await press(page, "ArrowLeft", 600);
+    const woke = await page.evaluate(() => !document.documentElement.classList.contains("idle-photo"));
+    await page.evaluate(() => window.tv.resume()); await page.waitForTimeout(400);
+    const after = await geo();
+    ok(idle && woke, "the rows hid when idle and came back on a key (" + idle + ", " + woke + ")");
+    ok(mid === before && during === before && after === before, "no picture moved, was resized or refitted:\n" + before + "\n--\n" + mid + "\n--\n" + during + "\n--\n" + after);
+    const muts = await page.evaluate(() => window.__wallMuts);
+    ok(muts.length === 0, "and nothing in the wallpaper changed at all (" + muts.slice(0, 8).join(", ") + ")");
+    ok(page.errors.length === 0, "no page errors (7): " + page.errors.join(" | "));
     await page.close();
   }
 

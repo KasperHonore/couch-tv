@@ -52,6 +52,7 @@
 
   // the scene showing and the scrim, as the page draws them under the home, at 1/s of the screen
   function backdrop(sc, s) {
+    if (root.classList.contains("redesign")) return backdropRd(sc, s);
     var W = innerWidth / s, H = innerHeight / s, b = canvas(W, H), y = b.getContext("2d");
     if (!("filter" in y)) return null;
     y.fillStyle = getComputedStyle(document.body).backgroundColor;
@@ -74,6 +75,56 @@
     }
     var scrim = document.querySelector(".scrim");
     if (scrim && getComputedStyle(scrim).display !== "none" && !vgrad(y, getComputedStyle(scrim).backgroundImage, b.width, b.height)) return null;
+    return b;
+  }
+  // The new layout (html.redesign): each picture where it really lies, by its own box, object-fit and
+  // object-position (two photos side by side, a photo shown whole over its soft copy), its blur scaled to the small
+  // canvas, then the readability gradient (.rd-scrim) at its own strength. Nothing here reads the foreground.
+  function scaledFilter(f, s) {
+    if (!f || f === "none") return "none";
+    return f.replace(/blur\(([\d.]+)px\)/g, function (m, px) { return "blur(" + (parseFloat(px) / s) + "px)"; });
+  }
+  function fitBox(el, cs, box) {
+    var nw = el.naturalWidth, nh = el.naturalHeight, fit = cs.objectFit;
+    var r = fit === "contain" ? Math.min(box.width / nw, box.height / nh) : fit === "fill" ? 0 : Math.max(box.width / nw, box.height / nh);
+    if (!r) return { x: box.left, y: box.top, w: box.width, h: box.height };
+    var dw = nw * r, dh = nh * r, pos = (cs.objectPosition || "50% 50%").split(/\s+/);
+    var at = function (v, free) { var p = /^(-?[\d.]+)%$/.exec(v || ""); if (p) return free * parseFloat(p[1]) / 100; var px = /^(-?[\d.]+)px$/.exec(v || ""); return px ? parseFloat(px[1]) : free / 2; };
+    return { x: box.left + at(pos[0], box.width - dw), y: box.top + at(pos[1] || pos[0], box.height - dh), w: dw, h: dh };
+  }
+  function backdropRd(sc, s) {
+    var W = innerWidth / s, H = innerHeight / s, b = canvas(W, H), y = b.getContext("2d");
+    if (!("filter" in y)) return null;
+    y.fillStyle = getComputedStyle(document.body).backgroundColor;
+    y.fillRect(0, 0, b.width, b.height);
+    var scs = getComputedStyle(sc);
+    if (scs.backgroundColor !== "rgba(0, 0, 0, 0)" && scs.backgroundColor !== "transparent") { y.fillStyle = scs.backgroundColor; y.fillRect(0, 0, b.width, b.height); }
+    var parts = sc.children;
+    for (var i = 0; i < parts.length; i++) {
+      var el = parts[i], cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") continue;
+      if (cs.transform !== "none" || +cs.opacity !== 1) return null;
+      if (el.tagName !== "IMG") return null;   // a clip, or anything new: not drawn here
+      if (!el.getAttribute("src")) continue;
+      if (!el.complete || !el.naturalWidth) return null;
+      var r = el.getBoundingClientRect(), f = fitBox(el, cs, { left: r.left / s, top: r.top / s, width: r.width / s, height: r.height / s });
+      y.save();
+      y.beginPath(); y.rect(r.left / s, r.top / s, r.width / s, r.height / s); y.clip();
+      y.filter = scaledFilter(cs.filter, s);
+      y.drawImage(el, f.x, f.y, f.w, f.h);
+      y.restore();
+    }
+    y.filter = "none";
+    var scrim = document.querySelector(".rd-scrim");
+    if (scrim) {
+      var ss = getComputedStyle(scrim);
+      if (ss.display !== "none") {
+        y.globalAlpha = Math.max(0, Math.min(1, +ss.opacity || 0));
+        var fine = vgrad(y, ss.backgroundImage, b.width, b.height);
+        y.globalAlpha = 1;
+        if (!fine) return null;
+      }
+    }
     return b;
   }
   // a panel's box on the screen, without its own transform (a focused card is a little bigger)
