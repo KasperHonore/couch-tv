@@ -1553,6 +1553,7 @@
     }
     var iov = $("idle-ambient-overlay");
     if (iov) iov.classList.toggle("quiet-hours", isQuietHours(SMART_IDLE.quiet_hours));
+    if (redesignOn()) rdClock(clockText, day, w, place, DOT);
     fitDate();
     mood(false);
 
@@ -1560,6 +1561,24 @@
     document.body.classList.toggle("night", h >= 21 || h < 6);
     if (NIGHT) { glassClock(hm); if (SUN_SYNC) applySunSync(); updateAmbientWeather(); }
     if (quickReady) renderQuick();
+  }
+  // The new layout (html.redesign): the clock, the date and the weather at the top left, an overlay of its own
+  // (#rd-clock in the header, outside #scenes). It only sets the markup of its three lines, and only of the
+  // lines that changed: a tick lays out nothing else and never touches the photo behind it.
+  var rdLast = ["", "", ""];
+  function rdClock(clockText, day, w, place, DOT) {
+    var wx = "";
+    if (w) wx = wxIcon(w) + '<span class="rd-temp">' + esc(tempText(w.temp)) + "</span>" + esc(DOT + wxText(w)) +
+      (place ? esc(DOT) + '<span class="wx-town">' + esc(place) + "</span>" : "");
+    // no town yet (never a made up one): say once, in the weather's place, where to pick it
+    else if (WX_SHOW && !wxPlaceSet()) wx = '<span class="rd-ask">' + esc(t("wx_ask", { home: t("gear_home"), loc: t("sec_location") })) + "</span>";
+    var next = [clockText, esc(day), wx], ids = ["rd-time", "rd-date", "rd-wx"];
+    for (var i = 0; i < 3; i++) {
+      var el = $(ids[i]);
+      if (!el || next[i] === rdLast[i]) continue;
+      el.innerHTML = next[i];
+      rdLast[i] = next[i];
+    }
   }
 
   // Night: five lock screen scenes take turns every 20 s (home.scenes picks which and in what
@@ -6745,8 +6764,13 @@
     if (!peopleOn()) return true;
     var b = el.getBoundingClientRect(), x = b.left + b.width / 2;
     var pb = $("people").getBoundingClientRect(), qb = $("quick").getBoundingClientRect();
+    // the new layout: the people and the buttons are one row at the top right; Up goes to the one of them
+    // straight above (or the nearest), the people or a button
+    if (redesignOn()) return rdOff(x, qb) < rdOff(x, pb);
     return Math.abs(x - (qb.left + qb.width / 2)) < Math.abs(x - (pb.left + pb.width / 2));
   }
+  // how far across x is from a box: 0 when it is above or below it
+  function rdOff(x, r) { return x < r.left ? r.left - x : x > r.right ? x - r.right : 0; }
   // a card in the row (or the Now playing card) stands over this tile: Up goes there first, as before
   function shelfOver(el) {
     var b = el.getBoundingClientRect(), x = b.left + b.width / 2, over = shelfReach() ? shelfEls.slice() : [];

@@ -7,7 +7,10 @@
 //     the Settings button at the top right; on: closing Home settings lands on the gear tile, as before;
 //  3. Photo information: its card opens, Back closes it on the i; a page part can take it over (window.CouchPhotoInfo.open);
 //  4. the Sleep timer is in Home settings, This TV (off only), OK goes 15, 30, 60, 90 minutes, then Off;
-//  5. the Classic look and the default away from the on-TV app keep the gear tile and the moon.
+//  5. the Classic look and the default away from the on-TV app keep the gear tile and the moon;
+//  6. the new layout's top (html.redesign): the clock, date and weather at the top left on --rd-margin with
+//     tabular digits, the old date line hidden, two equal round controls ending on the right margin with the
+//     people before them, and a clock tick (a faked minute) that changes nothing in #scenes.
 // Needs Playwright (Chromium). Without it the test says so and passes:
 //   COUCHTV_PLAYWRIGHT=<a folder whose node_modules has playwright> node tests/test_top_gear_browser.mjs
 import { createRequire } from "node:module";
@@ -79,6 +82,12 @@ async function toQuick(page, id) {
   }
   return focus(page);
 }
+// Up to the top row, then Right along it (past the people) onto the first button at the top right
+async function toTop(page) {
+  for (let k = 0; k < 4 && !["quick", "people"].includes((await focus(page))[0]); k++) await press(page, "ArrowUp", 200);
+  for (let k = 0; k < 6 && (await focus(page))[0] === "people"; k++) await press(page, "ArrowRight", 150);
+  return focus(page);
+}
 async function closeSettings(page) {
   for (let k = 0; k < 4 && await settingsOpen(page); k++) await press(page, "Escape", 350);
 }
@@ -109,14 +118,25 @@ try {
     await press(page, "ArrowDown");
     f = await focus(page);
     ok(f[0] === "shelf" && f[1] === card[1], "off: Down from the top right goes back to that card (" + f.join() + ")");
-    // Up from the last dock tile (All apps, no card above it): straight to the nearest button at the top right
+    // Up from the last dock tile (All apps, no card above it): straight to the top row. The new layout has the
+    // people and the buttons in one row at the top right, and Up lands on whichever of them is straight above
+    // the tile (or nearest across); Right from the people goes on to the buttons
     for (let k = 0; k < 4 && (await focus(page))[0] !== "grid"; k++) await press(page, "ArrowDown", 200);
     for (let k = 0; k < 14 && (await focus(page))[2] !== "more"; k++) await press(page, "ArrowRight", 120);
     const last = await focus(page);
     ok(last[2] === "more", "off: on All apps (" + last.join() + ")");
+    const above = await page.evaluate(() => {
+      const t = document.querySelector('#grid .app[data-pkg="more"]').getBoundingClientRect(), x = t.left + t.width / 2;
+      const off = (r) => x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+      return off(document.getElementById("quick").getBoundingClientRect()) < off(document.getElementById("people").getBoundingClientRect()) ? "quick" : "people";
+    });
     await press(page, "ArrowUp");
     f = await focus(page);
-    ok(f[0] === "quick", "off: Up from a tile under the top right reaches its buttons (" + f.join() + ")");
+    // under the buttons: straight up to them; under the people: the row of cards above comes first, as before
+    ok(above === "quick" ? f[0] === "quick" : f[0] === "shelf", "off: Up from All apps (under the " + above + "): " + (above === "quick" ? "the buttons" : "the cards") + " (" + f.join() + ")");
+    const from = f[0] === "quick" ? last : f;
+    f = await toTop(page);
+    ok(f[0] === "quick", "off: Up, then Right, reaches the buttons (" + f.join() + ")");
     f = await toQuick(page, "q-settings");
     ok(f[1] === "q-settings", "off: Right reaches Settings");
     await press(page, "ArrowLeft");
@@ -124,10 +144,10 @@ try {
     await press(page, "ArrowRight");
     await press(page, "ArrowDown");
     f = await focus(page);
-    ok(f[0] === "grid" && f[1] === last[1], "off: Down goes back to the tile it came from (" + f.join() + ")");
+    ok(f[0] === from[0] && f[1] === from[1], "off: Down goes back to where it came up from (" + f.join() + " / " + from.join() + ")");
 
     // the gear menu under the button, and Back puts the focus back on it
-    await press(page, "ArrowUp");
+    await toTop(page);
     await toQuick(page, "q-settings");
     await press(page, "Enter", 350);
     ok(await gearOpen(page), "off: OK on Settings opens the gear menu");
@@ -194,6 +214,59 @@ try {
     ok(/Off$/.test((await rows())[si][0]) && !/min$/.test((await rows())[si][0]), "off: after 90 it is Off again (" + (await rows())[si][0] + ")");
     await closeSettings(page);
     ok(!page.errors.length, "off: no page errors (" + page.errors.join("; ") + ")");
+    await page.close();
+  }
+
+  // ---- the new layout's top (html.redesign): the clock at the top left on the margin, tabular digits, the old
+  // date line gone, equal round controls on the right margin with the people before them, and a clock tick that
+  // leaves the photo alone. The page's clock is faked (Playwright's clock) so a minute can pass at once; the
+  // scenes stay 10 minutes so the slideshow does not move meanwhile.
+  {
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    page.errors = [];
+    page.on("pageerror", (e) => page.errors.push(String(e)));
+    await page.clock.install({ time: new Date(2026, 10, 28, 9, 41, 40) });
+    await page.goto(BASE + "?mock=1&reset=1");
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(BASE + "?mock=1&ontv=1&secs=600&wx=24,2&place=Holstebro");
+    await page.waitForFunction(() => window.tv && document.querySelectorAll("#grid .app").length > 3);
+    await page.waitForTimeout(900);
+    const top = await page.evaluate(() => {
+      const r = (id) => document.getElementById(id).getBoundingClientRect();
+      const shown = (id) => { const e = document.getElementById(id); return !!e && e.offsetWidth > 0 && getComputedStyle(e).display !== "none"; };
+      const margin = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rd-margin")) * innerWidth / 120;
+      const btns = [...document.querySelectorAll("#qbtns .qbtn")].map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height), b.right]; });
+      return {
+        on: document.documentElement.classList.contains("redesign"), margin,
+        clock: r("rd-clock"), time: document.getElementById("rd-time").textContent, date: document.getElementById("rd-date").textContent,
+        wx: document.getElementById("rd-wx").textContent, nums: getComputedStyle(document.getElementById("rd-time")).fontVariantNumeric,
+        oldDate: shown("date"), oldTime: shown("time"), inScenes: !!document.querySelector("#scenes #rd-clock"),
+        btns, people: r("people"), quick: r("qbtns"), ctl: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rd-ctl")) * innerWidth / 120
+      };
+    });
+    ok(top.on, "redesign: html.redesign is on in the on-TV default");
+    ok(Math.abs(top.clock.left - top.margin) <= 1 && top.clock.top < 1080 * 0.1, "redesign: the clock is at the top left on the margin (" + Math.round(top.clock.left) + "," + Math.round(top.clock.top) + " / " + top.margin + ")");
+    ok(top.clock.height > 0 && top.clock.height <= 11 * 16 && top.clock.width < 1920 * 0.4, "redesign: the clock is compact (" + Math.round(top.clock.width) + "x" + Math.round(top.clock.height) + ")");
+    ok(/^9:41/.test(top.time) && /Saturday 28 November/.test(top.date), "redesign: time and date beneath it (" + top.time + " / " + top.date + ")");
+    ok(/24°/.test(top.wx) && /Holstebro/.test(top.wx), "redesign: the weather and the place under the date (" + top.wx + ")");
+    ok(/tabular-nums/.test(top.nums), "redesign: tabular digits (" + top.nums + ")");
+    ok(!top.oldDate && !top.oldTime && !top.inScenes, "redesign: the old centred date line is hidden, the clock is not in the scenes");
+    ok(top.btns.length === 2 && top.btns.every((b) => Math.abs(b[0] - top.ctl) <= 1 && Math.abs(b[1] - top.ctl) <= 1), "redesign: two equal round controls of --rd-ctl (" + JSON.stringify(top.btns) + ")");
+    ok(Math.abs(top.btns[top.btns.length - 1][2] - (1920 - top.margin)) <= 1, "redesign: the last control ends on the right margin (" + top.btns[top.btns.length - 1][2] + ")");
+    ok(top.people.right <= top.quick.left && Math.abs(top.people.top - top.quick.top) <= 1 && Math.abs(top.people.height - top.ctl) <= 1, "redesign: the people sit before the controls in the same row, as tall (" + [top.people.right, top.quick.left, top.people.top, top.quick.top, top.people.height].map(Math.round).join() + ")");
+
+    // a minute passes: the clock's text changes, nothing in the scenes (the photo, its halves, their places and styles) does
+    const scenes = () => page.evaluate(() => [...document.querySelectorAll("#scenes > *, #scenes > * *")]
+      .filter((e) => !e.closest(".gclock") && !e.closest(".fg"))
+      .map((e) => { const b = e.getBoundingClientRect(); return [e.tagName, typeof e.className === "string" ? e.className : "", e.getAttribute("style") || "", e.getAttribute("src") || "", Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)].join("|"); }).join("\n"));
+    const before = await scenes();
+    await page.clock.runFor(31000);
+    await page.waitForTimeout(400);
+    const time2 = await page.evaluate(() => document.getElementById("rd-time").textContent);
+    ok(/^9:42/.test(time2), "redesign: the clock ticks over to the next minute (" + time2 + ")");
+    const after = await scenes();
+    ok(before.length > 0 && before === after, "redesign: the clock tick leaves every #scenes element's style, place and size as it was");
+    ok(!page.errors.length, "redesign: no page errors (" + page.errors.join("; ") + ")");
     await page.close();
   }
 
