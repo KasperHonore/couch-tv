@@ -1145,6 +1145,7 @@
     if (lst && Array.isArray(lst.people) && (lst.pending || ALONE)) people = lst.people;
     setPeople(localPeopleOrder(people, OFFLINE));
     newApps = kept("tvhome.apps.new") || [];
+    syncRedesign();
   }
   function lookSetting() {
     var l = ST.look || kept("tvhome.look") || HOME.look || "night";
@@ -1165,6 +1166,7 @@
     root.classList.toggle("theme-oled", OLED);
     root.classList.toggle("theme-loop", LOOP);
     if (document.body) document.body.classList.toggle("theme-loop", LOOP);
+    syncRedesign();
   }
   function glassAmount() {
     var n = parseInt(ST.glass_amount != null ? ST.glass_amount : HOME.glass_amount, 10);
@@ -4417,6 +4419,15 @@
   // with Photo information (i) beside it, and the moon (Sleep timer) is not shown there (it is in Home
   // settings, This TV). A design keeps its own layout and the gear tile, as before.
   function topGear() { return !DOCK_CLASSIC && NIGHT && !(typeof CouchDesign !== "undefined" && CouchDesign.on()); }
+  // html.redesign: the new layout's rules in app.css (the redesign sections) hang on it. On when topGear()
+  // is, except in the Loop look (NIGHT is true there too, but Loop keeps its own layout). Kept in step from
+  // readConfig(), setLook() and a design going on or off (the clock and apps hooks of CouchDesign.start);
+  // every other look and a design keep their layout untouched. Redesign JS asks redesignOn().
+  function redesignOn() { return topGear() && !LOOP; }
+  function syncRedesign() {
+    var on = redesignOn(), r = document.documentElement;
+    if (r.classList.contains("redesign") !== on) r.classList.toggle("redesign", on);
+  }
   // the buttons at the top right, in order: the quick buttons, then Photo information and Settings
   function quickShown() {
     var v = quickVisible();
@@ -12846,8 +12857,8 @@
     if (designOn) CouchDesign.start(CFG.design, {
       // a design's video background keeps its still picture with Lighter home or in power save
       videoEnv: function () { var ps = false; try { ps = !!(TV && TV.powerSave && TV.powerSave()); } catch (e) {} return { lighter: LIGHTER, powerSave: ps }; },
-      clock: function () { glassShown = ""; clock(); },
-      apps: function () { renderGrid(); },
+      clock: function () { syncRedesign(); glassShown = ""; clock(); },
+      apps: function () { syncRedesign(); renderGrid(); },
       clock24: function () { return CLOCK24; },
       night: NIGHT,
       // Hold OK on a widget, Edit on your phone: the phone's Home settings page with a pairing code,

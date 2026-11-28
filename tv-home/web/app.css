@@ -3070,3 +3070,43 @@ html.shabbat-mode .date { color: #fff1d6; }
 html.lighter .sg-c::before { animation: none; }
 html.lighter.shabbat-mode .bg, html.lighter.shabbat-mode .scenes, html.lighter.shabbat-mode .bgvid { filter: none; }
 @media (prefers-reduced-motion: reduce) { .sg-c::before { animation: none; } }
+
+/* ==== redesign: tokens ==== */
+/* The new layout (html.redesign, set by syncRedesign() in app.js when redesignOn(): topGear() and not Loop, the
+   on-TV default, Night look, no Studio design). Reference 1920x1080 in the page's rem scale (1rem = 16px
+   at 1080p). Every redesign rule uses these tokens; none of them hardcodes the values. */
+html.redesign {
+  --rd-margin: 4.5rem;
+  --rd-gap: 1.75rem;
+  --rd-icon: 7.5rem;
+  --rd-icon-gap: 1.5rem;
+  --rd-dock-pad: 1.5rem;
+  --rd-dock-radius: 2.25rem;
+  --rd-card-radius: 1.375rem;
+  --rd-ctl: 3.5rem;
+  --rd-glass: rgba(20, 20, 24, 0.18);
+  --rd-glass-strong: rgba(16, 16, 20, 0.42);
+  --rd-glass-border: rgba(255, 255, 255, 0.14);
+  --rd-blur: 28px;
+  --rd-text: #fff;
+  --rd-text-2: rgba(255, 255, 255, 0.75);
+  --rd-caption: 1.5rem;
+  --rd-caption-color: rgba(255, 255, 255, 0.85);
+  --rd-shadow-text: 0 1px 2px rgba(0, 0, 0, .55), 0 0 12px rgba(0, 0, 0, .35);
+  --rd-focus-ring: 0 0 0 2px rgba(255, 255, 255, 0.9);
+  --rd-focus-scale: 1.07;
+  --rd-ease: 220ms cubic-bezier(.2, .8, .2, 1);
+  --rd-elev: 0 12px 32px rgba(0, 0, 0, .35);
+  --rd-filter: blur(var(--rd-blur));
+}
+/* a slow TV (Lighter home) or an old engine: no backdrop blur; glass falls back to the stronger tint.
+   Redesign rules write backdrop-filter as var(--rd-filter) and so lose it here by themselves. */
+html.redesign.lighter, html.redesign.old-engine {
+  --rd-filter: none;
+  --rd-glass: var(--rd-glass-strong);
+  --rd-blur: 0px;
+}
+/* layer 2: the readability gradients, over the wallpaper (#scenes) and under the UI; empty until a
+   redesign stream draws them */
+.rd-scrim { display: none; }
+html.redesign .rd-scrim { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 0; pointer-events: none; }
