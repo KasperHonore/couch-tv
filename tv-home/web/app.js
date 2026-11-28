@@ -1502,7 +1502,8 @@
     if (!active()) return;
     refreshBingScene();
     var d = new Date(), minute = d.getHours() + ":" + d.getMinutes();
-    if (minute === clockMinute && !(NIGHT && !glassShown)) return;   // glassShown blank: a glass setting changed
+    // glassShown blank: a glass setting changed (the new layout has no glass clock in the scenes: html.redesign)
+    if (minute === clockMinute && !(NIGHT && !redesignOn() && !glassShown)) return;
     clock();
   }
   function clock() {
@@ -1558,7 +1559,7 @@
 
     if (window.Reminders) window.Reminders.tick();
     document.body.classList.toggle("night", h >= 21 || h < 6);
-    if (NIGHT) { glassClock(hm); if (SUN_SYNC) applySunSync(); updateAmbientWeather(); }
+    if (NIGHT) { if (!redesignOn()) glassClock(hm); if (SUN_SYNC) applySunSync(); updateAmbientWeather(); }
     if (quickReady) renderQuick();
   }
 
@@ -1611,7 +1612,10 @@
   var IM_FELL = { on: false, at: 0 }, IM_OK = false, IM_BAD = {}, IM_RETRY_MS = 10 * 60000, IM_HIDING = false;
   function imSrc(id) { return "http://tvos.invalid/immich/" + encodeURIComponent(id); }
   function immichScenes(cfg) {
+    var rd = redesignOn(), seen = {};
     var ids = (cfg && Array.isArray(cfg.photos) ? cfg.photos : []).filter(function (id) { return typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id); });
+    // the new layout: an id the album lists twice is one photo (two halves are never the same picture)
+    if (rd) ids = ids.filter(function (id) { var k = id.toLowerCase(); if (seen[k]) return false; seen[k] = true; return true; });
     for (var i = ids.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = ids[i]; ids[i] = ids[j]; ids[j] = x; }
     var out = [], used = {}, narrow = [], ni = 0;
     if (PHOTO_PAIRS) ids.forEach(function (id, k) { if (photoNarrow(IM_META[id])) narrow.push(k); });
@@ -1623,7 +1627,8 @@
       if (PHOTO_PAIRS && photoNarrow(IM_META[id])) {
         // the next narrow photo after this one that is not in a scene yet
         while (ni < narrow.length && (narrow[ni] <= k || used[narrow[ni]])) ni++;
-        if (ni < narrow.length) { mate = narrow[ni]; used[mate] = true; ni++; }
+        // the new layout: the narrow photo that goes best with this one (wallMate), the next one when none does
+        if (ni < narrow.length) { mate = rd ? wallMate(ids, narrow, ni, used, id) : narrow[ni]; if (mate < 0) mate = narrow[ni]; used[mate] = true; if (mate === narrow[ni]) ni++; }
       }
       if (mate >= 0) {
         var id2 = ids[mate];
@@ -1635,6 +1640,134 @@
     }
     return out;
   }
+  // ---- the new layout's wallpaper (html.redesign): which narrow photos share a scene, and how each is fitted ----
+  // A partner for the narrow photo `id`: of the narrow photos not in a scene yet (narrow[from...], at most
+  // WALL_LOOK of them), the one taken the same day (where it was taken), then within three days (the nearer
+  // the better), then from the same album, the same town, the same country; with nothing in common, the next
+  // one in the shuffled list, as before. A tie goes to the earlier one, so the shuffle still decides the rest.
+  var WALL_LOOK = 240, WALL_KEYS = {};
+  function wallMate(ids, narrow, from, used, id) {
+    var me = wallKey(id), best = -1, top = 0;
+    for (var q = from, seen = 0; q < narrow.length && seen < WALL_LOOK; q++) {
+      if (used[narrow[q]]) continue;
+      seen++;
+      var other = ids[narrow[q]];
+      if (other.toLowerCase() === id.toLowerCase()) continue;
+      if (best < 0) best = narrow[q];
+      var sc = wallScore(me, wallKey(other));
+      if (sc > top) { top = sc; best = narrow[q]; }
+    }
+    return best;
+  }
+  // what pairing compares, worked out once per photo: the day it was taken where it was taken, its time,
+  // album, town and country (any part may be missing)
+  function wallKey(id) {
+    if (WALL_KEYS[id]) return WALL_KEYS[id];
+    var m = IM_META[id] || {}, ms = m.date ? Date.parse(m.date) : NaN, day = "";
+    var low = function (v) { return String(v || "").trim().toLowerCase(); };
+    if (!isNaN(ms)) {
+      try { day = new Date(ms).toLocaleDateString("en-CA", m.tz ? { timeZone: String(m.tz) } : {}); }
+      catch (e) { day = new Date(ms).toDateString(); }
+    }
+    return (WALL_KEYS[id] = { t: isNaN(ms) ? null : ms, day: day, album: low(m.album), city: low(m.city || m.state), country: low(m.country) });
+  }
+  // how well two photos go side by side: the same day 100, within three days 60 to 90 (nearer is more), and on
+  // top of that the same album 20, the same town 10 or else the same country 5; 0 when nothing ties them
+  function wallScore(a, b) {
+    var sc = 0;
+    if (a.day && a.day === b.day) sc = 100;
+    else if (a.t != null && b.t != null && Math.abs(a.t - b.t) <= 3 * 86400000) sc = 90 - 10 * Math.abs(a.t - b.t) / 86400000;
+    if (a.album && a.album === b.album) sc += 20;
+    if (a.city && a.city === b.city && a.country === b.country) sc += 10;
+    else if (a.country && a.country === b.country) sc += 5;
+    return sc;
+  }
+  // How a photo is fitted (aspect: width over height as seen). One photo alone fills the screen (cover) when it is
+  // close enough to 16:9 that cover crops at most about a fifth of it: from WALL_COVER_MIN (3:2, 1.5, does; 4:3,
+  // 1.33, does not) to WALL_COVER_MAX (2:1 does; 21:9, 2.33, does not). Anything else is shown whole (contain,
+  // .scene.fit) over a soft dark copy of itself. Each half of a pair (960 by 1080, 0.88) is filled while that crops
+  // at most about a quarter of the photo, WALL_HALF_MIN (2:3, 0.67, does; 9:16 does not) to WALL_HALF_MAX; a taller
+  // or wider one is shown whole in its half on the dark backdrop (.fit0 the left, .fit1 the right). An unknown
+  // size (0) fills, until the picture itself says.
+  var WALL_COVER_MIN = 1.45, WALL_COVER_MAX = 2.2, WALL_HALF_MIN = 0.65, WALL_HALF_MAX = 1.2;
+  function wallFit(a) { return a > 0 && (a < WALL_COVER_MIN || a > WALL_COVER_MAX); }
+  function wallHalfFit(a) { return a > 0 && (a < WALL_HALF_MIN || a > WALL_HALF_MAX); }
+  // the scene's fit classes, from what is known now (Immich's size before the picture is in, its own after);
+  // only the new layout's rules read them (app.css, redesign: wallpaper)
+  function wallFitClasses(el, s) {
+    if (!el || !s || !s.immich) return;
+    if (s.pair) {
+      el.classList.remove("fit");
+      for (var k = 0; k < 2; k++) el.classList.toggle("fit" + k, wallHalfFit(s.ratios && s.ratios[k]));
+    } else {
+      el.classList.remove("fit0", "fit1");
+      el.classList.toggle("fit", wallFit(s.ratio > 0 ? s.ratio : photoAspect(IM_META[s.imId])));
+    }
+  }
+  // a single photo shown whole in the new layout: it gets its soft copy behind it (blurCopy)
+  function wallBacked(el) { return !!el && redesignOn() && el.classList.contains("fit"); }
+  // How light the lower part of a photo is (0 dark to 1 light), read once from a 16 by 9 copy when it comes in, so
+  // the readability shading (.rd-scrim) is a little stronger over a light photo and lighter over a dark one. A
+  // picture the page may not read (another origin) or a lighter home: not read, the middle strength is used.
+  var WALL_PROBE = null;
+  function wallLight(img, s, k) {
+    if (!redesignOn() || LIGHTER || !img.naturalWidth) return;
+    if (k < 0 ? s.lightTried : s.lights && s.lights[k] != null) return;
+    var v = -1;
+    try {
+      if (!WALL_PROBE) { WALL_PROBE = document.createElement("canvas"); WALL_PROBE.width = 16; WALL_PROBE.height = 9; }
+      var g = WALL_PROBE.getContext("2d");
+      g.clearRect(0, 0, 16, 9);
+      g.drawImage(img, 0, 0, 16, 9);
+      var d = g.getImageData(0, 4, 16, 5).data, sum = 0;
+      for (var p = 0; p < d.length; p += 4) sum += 0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2];
+      v = sum / (d.length / 4) / 255;
+    } catch (e) {}
+    if (k < 0) { s.lightTried = true; s.light = v; }
+    else { s.lights = s.lights || [null, null]; s.lights[k] = v; }
+    if (SCENES[scene] === s) wallScrim(s);
+  }
+  function wallScrim(s) {
+    var ls = s && s.pair ? (s.lights || []) : [s ? s.light : -1], sum = 0, n = 0;
+    for (var q = 0; q < ls.length; q++) if (ls[q] != null && ls[q] >= 0) { sum += ls[q]; n++; }
+    var k = n ? 0.7 + 0.3 * Math.max(0, Math.min(1, (sum / n - 0.2) / 0.45)) : 0.85;
+    document.documentElement.style.setProperty("--rd-scrim-k", k.toFixed(2));
+  }
+  // window.CouchWall: what the wallpaper shows, for the layers above it (the photo captions). current() is the
+  // scene on screen; onChange(fn) calls fn(current()) once each crossfade is over (WALL_FADE_MS, app.css .scene),
+  // and at once when a pair becomes a single photo in place. Nothing here moves or reloads the wallpaper.
+  var WALL_FADE_MS = 1600, wallFns = [], wallTimer = null;
+  function wallNow() {
+    var s = NIGHT && !LOOP ? SCENES[scene] : null;
+    if (!s) return { pair: false, left: null, right: null, ids: [], immich: false, scene: "" };
+    if (s.pair) return { pair: true, left: IM_META[s.pair[0]] || null, right: IM_META[s.pair[1]] || null, ids: s.pair.slice(), immich: true, scene: s.id };
+    return { pair: false, left: photoMetaOf(s), right: null, ids: s.imId ? [s.imId] : [], immich: !!s.immich, scene: s.id };
+  }
+  function wallChanged() {
+    var now = wallNow();
+    wallFns.slice().forEach(function (fn) { try { fn(now); } catch (e) {} });   // one listener failing never stops the others
+  }
+  function wallSwapped(i) {
+    if (redesignOn()) wallScrim(SCENES[i]);
+    clearTimeout(wallTimer);
+    wallTimer = setTimeout(function () { wallTimer = null; if (scene === i) wallChanged(); }, WALL_FADE_MS);
+  }
+  window.CouchWall = {
+    current: wallNow,
+    onChange: function (fn) {
+      if (typeof fn !== "function") return function () {};
+      wallFns.push(fn);
+      return function () { var at = wallFns.indexOf(fn); if (at >= 0) wallFns.splice(at, 1); };
+    },
+    // for tests: the partner rule on its own. ids in their shuffled order (all narrow), meta by id as Immich gives
+    // it: the partner chosen for ids[0]. Synchronous, and the page's own meta is back before it returns.
+    mate: function (ids, meta) {
+      var keepMeta = IM_META, keepKeys = WALL_KEYS;
+      IM_META = meta || {}; WALL_KEYS = {};
+      try { var narrow = ids.map(function (x, q) { return q; }); return ids[wallMate(ids, narrow, 1, { 0: true }, ids[0])] || null; }
+      finally { IM_META = keepMeta; WALL_KEYS = keepKeys; }
+    }
+  };
   // width over height as the photo is seen (orientation 5 to 8 swaps Immich's numbers); 0 when Immich gave no size
   function photoAspect(m) {
     if (!m || !(+m.w > 0) || !(+m.h > 0)) return 0;
@@ -1876,16 +2009,14 @@
       // share a scene instead (s.pair): .sbg the left one, .sbg2 the right one, each filling its half.
       if (s.imId) el.setAttribute("data-asset", s.pair ? s.pair.join(",") : s.imId);
       if (s.pair) el.setAttribute("data-pair", "1");
+      // the new layout (html.redesign) draws the photo alone: no glass clock, waterline copy or cut-out in the
+      // scene (the clock is its own layer in the top bar). Elsewhere they come with it, as before (sceneClockHTML)
+      var rd = redesignOn();
       el.innerHTML = (s.immich ? '<img class="sblur" alt="">' : "") + '<img class="sbg" alt="">' + (s.pair ? '<img class="sbg2" alt="">' : "") +
         (s.video ? '<video class="svid" muted loop playsinline preload="none"></video>' : "") +
-        '<div class="shade"></div><div class="gclock"></div>' +
-        (s.water ? '<div class="gclock under"></div>' : "") + (s.fg ? '<img class="fg" alt="">' : "");
-      if (s.mine) {   // your own scene: its clock from config.json (app.css, "your own scenes")
-        el.className += " x-" + s.x + (s.inter ? " f-inter" : "") + (s.dark ? " t-dark" : "");
-        el.style.setProperty("--my-top", s.y * 100 + "vh");
-        el.style.setProperty("--my-size", s.size * 100 + "vh");
-        el.style.setProperty("--my-weight", s.weight);
-      }
+        '<div class="shade"></div>' + (rd ? "" : sceneClockHTML(s));
+      if (!rd) sceneMineClock(el, s);
+      else wallFitClasses(el, s);
       if (s.pair) { watchHalf(el.querySelector(".sbg"), s, 0); watchHalf(el.querySelector(".sbg2"), s, 1); }
       else watchImage(el.querySelector(".sbg"), s, true);
       var fg = el.querySelector(".fg");
@@ -1893,6 +2024,27 @@
       box.appendChild(el);
       return el;
     });
+  }
+  // the parts of a scene that belong to its glass clock: the clock, its waterline copy and the cut-out in front
+  function sceneClockHTML(s) {
+    return '<div class="gclock"></div>' + (s.water ? '<div class="gclock under"></div>' : "") + (s.fg ? '<img class="fg" alt="">' : "");
+  }
+  function sceneMineClock(el, s) {
+    if (s.mine) {   // your own scene: its clock from config.json (app.css, "your own scenes")
+      el.className += " x-" + s.x + (s.inter ? " f-inter" : "") + (s.dark ? " t-dark" : "");
+      el.style.setProperty("--my-top", s.y * 100 + "vh");
+      el.style.setProperty("--my-size", s.size * 100 + "vh");
+      el.style.setProperty("--my-weight", s.weight);
+    }
+  }
+  // A scene drawn for the new layout has no clock parts. Should the glass clock come back on this page (a design
+  // went on, so redesignOn() is false now), they are added the first time it is drawn (drawClocks).
+  function sceneClockParts(el, s) {
+    if (el.querySelector(".gclock")) return;
+    el.insertAdjacentHTML("beforeend", sceneClockHTML(s));
+    sceneMineClock(el, s);
+    var fg = el.querySelector(".fg");
+    if (fg) { watchImage(fg, s, false); if (el.classList.contains("ready") && !el.dataset.nopics) fg.src = bgPath(s.photo + "-fg", ".webp", !s.mine); }
   }
 
   // A scene picture that did not arrive. Your own scene: the file is not on this TV, so the scene
@@ -1924,6 +2076,7 @@
     img.onload = function () {
       img.removeAttribute("data-tries");   // old webOS throws on deleting from dataset (#150)
       if (isPhoto && s.immich) { IM_OK = true; photoShape(img, s); }
+      if (isPhoto) wallLight(img, s, -1);
     };
   }
   // One half of two photos side by side (k 0 the left, 1 the right). A half that does not come leaves the
@@ -1939,7 +2092,8 @@
       IM_OK = true;
       var w = img.naturalWidth, h = img.naturalHeight, el = img.parentNode;
       if (w > 0 && h > 0) s.ratios[k] = w / h;
-      if (el && el.dataset.hm) drawClocks(el, s, el.dataset.hm);   // the glass follows each photo where it really is
+      if (redesignOn()) { wallFitClasses(el, s); wallLight(img, s, k); }   // fitted by its own size (before its fade)
+      else if (el && el.dataset.hm) drawClocks(el, s, el.dataset.hm);   // the glass follows each photo where it really is
     };
   }
   // Two photos side by side become a single one, the photo at keep (0 the left, 1 the right): the other did not
@@ -1955,10 +2109,15 @@
     if (kept) { kept.className = "sbg"; watchImage(kept, s, true); }
     el.classList.remove("pair"); el.removeAttribute("data-pair"); el.setAttribute("data-asset", id);
     el.classList.toggle("portrait", !!s.portrait);
+    if (redesignOn()) {
+      s.lights = null;
+      wallFitClasses(el, s);
+      if (kept && kept.complete && kept.naturalWidth > 0) { s.light = null; wallLight(kept, s, -1); }
+    }
     if (kept && kept.complete && kept.naturalWidth > 0) photoShape(kept, s);
-    if (s.portrait && el.classList.contains("ready")) blurCopy(el, s);
+    if ((s.portrait || wallBacked(el)) && el.classList.contains("ready")) blurCopy(el, s);
     if (el.dataset.hm) drawClocks(el, s, el.dataset.hm);
-    if (SCENES[scene] === s) photoMetaLine();
+    if (SCENES[scene] === s) { photoMetaLine(); wallChanged(); }
   }
 
   // A portrait Immich photo's backdrop: the same picture, blurred and dimmed behind it (app.css .portrait). A
@@ -1974,6 +2133,8 @@
     if (!(w > 0 && h > 0)) return;
     var tall = h > w, el = img.parentNode;
     s.ratio = w / h;
+    // the new layout: shown whole or filling the screen by its own size; one shown whole gets its soft copy
+    if (el && redesignOn()) { wallFitClasses(el, s); if (wallBacked(el)) blurCopy(el, s); }
     if (tall === !!s.portrait && el && el.classList.contains("portrait") === tall) return;
     s.portrait = tall;
     if (!el) return;
@@ -2070,9 +2231,10 @@
         if (hi !== lo) sbg.onerror = function () { sbg.onerror = null; sbg.src = lo; };
         sbg.src = hi;
       } else sbg.src = bgPath(s.photo, ".jpg", true);
-      if (s.fg) el.querySelector(".fg").src = bgPath(s.photo + "-fg", ".webp", !s.mine);
+      var fgImg = s.fg ? el.querySelector(".fg") : null;   // none in the new layout (no clock to stand in front of)
+      if (fgImg) fgImg.src = bgPath(s.photo + "-fg", ".webp", !s.mine);
       if (s.pair) { var sbg2 = el.querySelector(".sbg2"); if (sbg2) sbg2.src = s.srcs[1]; }
-      else if (s.immich && s.portrait) blurCopy(el, s);
+      else if (s.immich && (s.portrait || wallBacked(el))) blurCopy(el, s);
       el.classList.add("ready");
       // decoded now, while the scene waits at opacity 0, rather than when its fade starts
       Array.prototype.forEach.call(el.querySelectorAll("img"), function (img) { if (img.decode && img.src) img.decode().catch(function () {}); });
@@ -2123,7 +2285,9 @@
     f.style.backgroundPosition = pos.join(", ");
   }
   function drawClocks(el, s, hm) {
-    if (!hm) return;
+    // the new layout: the clock is its own layer, and nothing about the photo is worked out for it
+    if (!hm || redesignOn()) return;
+    sceneClockParts(el, s);
     el.dataset.hm = hm;
     var cs = el.querySelectorAll(".gclock");
     var digits = hm + secondsMarkup(new Date());
@@ -2164,7 +2328,7 @@
   }
 
   function glassClock(hm) {
-    if (hm === glassShown) return;
+    if (hm === glassShown || redesignOn()) return;
     glassShown = hm;
     sceneEls.forEach(function (el, i) { if (el.classList.contains("ready")) drawClocks(el, SCENES[i], hm); });
   }
@@ -2746,9 +2910,11 @@
     sceneEls[i].classList.add("on");
     // .out keeps the old scene's depth zoom going while it fades, instead of snapping back
     if (prev !== i) { sceneEls[prev].classList.add("out"); sceneEls[prev].classList.remove("on"); }
-    // home.scene_zoom: the built-in scenes push in slowly (app.css, .depth-zoom); off unless true
-    document.documentElement.classList.toggle("depth-zoom", HOME.scene_zoom === true);
+    // home.scene_zoom: the built-in scenes push in slowly (app.css, .depth-zoom); off unless true. The new layout's
+    // wallpaper holds still (its parallax was with the scene's clock, which is not in the scene there)
+    document.documentElement.classList.toggle("depth-zoom", HOME.scene_zoom === true && !redesignOn());
     document.documentElement.style.setProperty("--zoom-ms", (SCENE_MS + 4000) + "ms");
+    wallSwapped(i);
     // after the fade, give the other scenes' pictures back; the next one is readied just before its turn
     var lead = SCENE_MS > 10000 ? SCENE_MS - PRE_READY_MS : 2000;
     setTimeout(function () {
@@ -2772,6 +2938,7 @@
   function fitDate() {
     var d = $("date"), line = d.firstChild;
     if (!NIGHT || !line || !line.getBoundingClientRect) return;
+    if (redesignOn()) return;   // the new layout: the date is laid out by CSS, and no scene clock moves with it
     d.style.left = ""; d.style.right = ""; d.style.top = "";
     d.classList.remove("tight", "tighter");
     var b = line.getBoundingClientRect(), rem = innerWidth / 120;
@@ -2941,6 +3108,8 @@
   function placeMood() {
     var el = $("mood"), sc = sceneEls[scene];
     if (!el || !NIGHT || !sc) return;
+    // the new layout has no clock in the scene to sit under: the greeting is not placed from the wallpaper
+    if (redesignOn()) { el.classList.remove("on"); return; }
     if (!greetingOn()) { el.classList.remove("on"); return; }
     var c = sc.querySelector(".gclock");
     if (!c || !c.offsetHeight) { el.classList.remove("on"); return; }

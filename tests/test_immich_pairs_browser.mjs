@@ -10,7 +10,10 @@
 //  4. the place and date line names both; Photo information lists both, left and right, and offers Hide for
 //     each; hiding one leaves the other as a single photo, without loading the home again;
 //  5. a lighter home: no blurred copy for a pair either;
-//  6. the setting switched off: every photo single, as before.
+//  6. the setting switched off: every photo single, as before;
+//  7. the new layout (html.redesign): a partner taken the same day first, then within three days, the same album,
+//     town, country (CouchWall.mate), never the photo itself; a 9:16 half and a 4:3 landscape are shown whole, a
+//     16:9 one fills; no glass clock or cut-out in the wallpaper; CouchWall.current() and onChange follow the photo.
 // Needs Playwright (Chromium). Without it the test says so and passes:
 //   COUCHTV_PLAYWRIGHT=<a folder whose node_modules has playwright> node tests/test_immich_pairs_browser.mjs
 import { createRequire } from "node:module";
@@ -74,7 +77,8 @@ async function open(query, opt) {
     if ((opt.fail || []).indexOf(id) >= 0) return route.abort("connectionrefused");
     // the right one of a pair often comes later: half the narrow photos are slow
     if (opt.slow && /[24]$/.test(id)) await new Promise((r) => setTimeout(r, 900));
-    return PIC[id] ? route.fulfill({ status: 200, contentType: "image/svg+xml", body: PIC[id] }) : route.fulfill({ status: 200, contentType: "image/jpeg", body: LAND });
+    const pic = (opt.pics || {})[id] || PIC[id];
+    return pic ? route.fulfill({ status: 200, contentType: "image/svg+xml", body: pic }) : route.fulfill({ status: 200, contentType: "image/jpeg", body: LAND });
   });
   await page.goto(BASE + "?mock=1&reset=1");
   await page.evaluate((s) => { localStorage.clear(); if (s) localStorage.setItem("mock:tvhome.settings", JSON.stringify({ s: s, updated: Date.now(), pending: true })); }, opt.settings || null);
@@ -242,6 +246,84 @@ try {
     ok(await page.evaluate(() => !document.querySelector("#scenes .sbg2")), "and no second picture anywhere");
     const words = await page.evaluate(() => [window.I18N.t("bg_pairs"), window.I18N.t("pi_hide_left")]);
     ok(words[0] === "Two photos side by side" && words[1] === "Hide the left photo", "its words (" + words.join(" / ") + ")");
+    await page.close();
+  }
+
+  // ---- 7: the new layout (html.redesign): the partner rule, how each photo is fitted, no clock in the wallpaper,
+  // and window.CouchWall for the captions
+  {
+    // A(5) a tall 9:16 phone photo (a half it would lose a third of: shown whole in its half, or whole on the
+    // screen when it is the one left alone), the wide photo really 4:3 (shown whole), the one with no size 16:9
+    const page = await open("ontv=1&immich=pairs&dockclassic=0&secs=6", { pics: { [A(5)]: svg(540, 960, "#6a3"), [WIDE]: svg(1200, 900, "#a3a") } });
+    ok(await page.evaluate(() => document.documentElement.classList.contains("redesign")), "7: the new layout is on (html.redesign)");
+    const parts = await page.evaluate(() => ({ clocks: document.querySelectorAll("#scenes .gclock, #scenes .fg, #scenes .edge").length, hm: document.querySelectorAll("#scenes [data-hm]").length,
+      rd: getComputedStyle(document.querySelector(".rd-scrim")).display, old: getComputedStyle(document.querySelector(".scrim")).display,
+      zoom: document.documentElement.classList.contains("depth-zoom") }));
+    ok(parts.clocks === 0 && parts.hm === 0, "no glass clock, cut-out or clock time in any scene (" + JSON.stringify(parts) + ")");
+    ok(parts.rd === "block" && parts.old === "none", "the readability gradient is the redesign's own layer (" + JSON.stringify(parts) + ")");
+
+    // the partner rule on its own (CouchWall.mate: the partner chosen for the first id)
+    const R = await page.evaluate(() => {
+      const M = (o) => o, id = (k) => "dddddddd-0000-4000-8000-0000000000" + (k < 10 ? "0" : "") + k;
+      const X = { city: "Holstebro", country: "Denmark", album: "Summer", date: "2020-07-11T10:00:00.000Z", tz: "Europe/Copenhagen" };
+      const mate = (list) => { const meta = {}; list.forEach((m, k) => { meta[id(k)] = m; }); const got = window.CouchWall.mate(list.map((m, k) => id(k)), meta); return got ? parseInt(got.slice(-2), 10) : -1; };
+      return {
+        sameDay: mate([X, M({}), M({ city: "Holstebro", country: "Denmark" }), M({ date: "2020-07-11T18:00:00.000Z", tz: "Europe/Copenhagen" })]),
+        nearDays: mate([X, M({ album: "Summer" }), M({ date: "2020-07-13T09:00:00.000Z" })]),
+        nearer: mate([X, M({ date: "2020-07-13T12:00:00.000Z" }), M({ date: "2020-07-12T12:00:00.000Z" })]),
+        farDays: mate([X, M({ date: "2020-07-20T10:00:00.000Z" }), M({ country: "Denmark" })]),
+        album: mate([X, M({ city: "Holstebro", country: "Denmark", album: "Winter" }), M({ album: "summer" })]),
+        town: mate([X, M({ country: "Denmark" }), M({ city: "Holstebro", country: "Denmark" })]),
+        none: mate([X, M({ city: "Oslo" }), M({ country: "Norway" })]),
+        // the day where it was taken: 23:30 and 08:00 on 11 July in Copenhagen are one day, 00:30 on the 12th is not
+        localDay: mate([M({ date: "2020-07-11T21:30:00.000Z", tz: "Europe/Copenhagen" }), M({ date: "2020-07-11T22:30:00.000Z", tz: "Europe/Copenhagen" }), M({ date: "2020-07-11T06:00:00.000Z", tz: "Europe/Copenhagen" })]),
+        self: (() => { const a = id(1), b = id(2); return window.CouchWall.mate([a, a, b], { [a]: X, [b]: {} }) === b; })()
+      };
+    });
+    ok(R.sameDay === 3, "the same day first, before the same town (" + JSON.stringify(R) + ")");
+    ok(R.nearDays === 2 && R.nearer === 2, "then within three days, the nearer the better, before the same album");
+    ok(R.farDays === 2, "a week apart is not near: the same country wins");
+    ok(R.album === 2 && R.town === 2, "then the same album (any case), then the same town before the same country");
+    ok(R.none === 1, "nothing in common: the next one in the shuffled order, as before");
+    ok(R.localDay === 2, "the day is the day where the photo was taken (" + R.localDay + ")");
+    ok(R.self === true, "a photo is never its own partner");
+
+    // the hook: current() is the scene on screen, onChange fires once the crossfade is over
+    const cur = await page.evaluate(() => { const e = document.querySelector("#scenes .scene.on"), c = window.CouchWall.current(); return { asset: e.getAttribute("data-asset"), pair: e.getAttribute("data-pair") === "1", c: c }; });
+    ok(cur.c.ids.join(",") === cur.asset && cur.c.pair === cur.pair && cur.c.immich === true, "CouchWall.current() is the photo on screen (" + JSON.stringify(cur) + ")");
+    ok(cur.pair ? !!cur.c.left && "right" in cur.c : cur.c.right === null, "with the left photo's details (and the right one's for a pair)");
+    await page.evaluate(() => { window.__wall = []; window.CouchWall.onChange((w) => window.__wall.push({ ids: w.ids.join(","), on: document.querySelector("#scenes .scene.on").getAttribute("data-asset"), at: Date.now(), from: window.__swapAt })); });
+    ok((await toInfo(page)) === "q-photoinfo", "7: Photo information");
+    const seen = {};
+    for (let k = 0; k < 8 && Object.keys(seen).length < 5; k++) {
+      const s = await onScene(page);
+      if (s) {
+        const look = await page.evaluate(() => {
+          const e = document.querySelector("#scenes .scene.on"), a = e.querySelector(".sbg"), b = e.querySelector(".sbg2"), blur = e.querySelector(".sblur");
+          const fit = (img) => img ? getComputedStyle(img).objectFit + " " + getComputedStyle(img).objectPosition : "";
+          return { cls: e.className, a: fit(a), b: fit(b), blur: !!(blur && blur.getAttribute("src")) && getComputedStyle(blur).display !== "none", tf: getComputedStyle(blur).transform };
+        });
+        seen[s.asset] = look;
+      }
+      await press(page, "Enter", 350); await press(page, "Enter", 200); await page.waitForTimeout(2600); await press(page, "Escape", 300);
+    }
+    const ids = Object.keys(seen);
+    const tallPair = ids.filter((x) => x.split(",").length === 2 && x.split(",").indexOf(A(5)) >= 0)[0];
+    if (tallPair) {
+      const k = tallPair.split(",").indexOf(A(5)), L = seen[tallPair];
+      ok(new RegExp("\\bfit" + k + "\\b").test(L.cls) && !new RegExp("\\bfit" + (1 - k) + "\\b").test(L.cls), "a 9:16 half is shown whole, its partner fills (" + L.cls + ")");
+      ok((k ? L.b : L.a).indexOf("contain") === 0 && (k ? L.a : L.b) === "cover 50% 38%", "contain for it, cover a little above the middle for the other (" + L.a + " / " + L.b + ")");
+      ok(!L.blur, "and no blurred panel behind a pair");
+    } else if (seen[A(5)]) {
+      ok(/\bfit\b/.test(seen[A(5)].cls) && seen[A(5)].a.indexOf("contain") === 0 && seen[A(5)].blur, "the tall photo left alone: whole, over its soft copy (" + JSON.stringify(seen[A(5)]) + ")");
+    } else ok(false, "the tall photo came on screen (" + ids.join(" | ") + ")");
+    if (seen[WIDE]) {
+      ok(/\bfit\b/.test(seen[WIDE].cls) && seen[WIDE].a === "contain 50% 50%" && seen[WIDE].blur && seen[WIDE].tf === "none", "a 4:3 landscape is shown whole, centred, over its soft copy (" + JSON.stringify(seen[WIDE]) + ")");
+    } else ok(false, "the 4:3 photo came on screen (" + ids.join(" | ") + ")");
+    if (seen[NOSIZE]) ok(!/\bfit\b/.test(seen[NOSIZE].cls) && seen[NOSIZE].a === "cover 50% 50%", "a 16:9 photo fills the screen, centred (" + JSON.stringify(seen[NOSIZE]) + ")");
+    const calls = await page.evaluate(() => window.__wall);
+    ok(calls.length >= 3 && calls.every((c) => c.ids === c.on), "onChange followed every photo on screen (" + calls.length + ")");
+    ok(page.errors.length === 0, "no page errors (7): " + page.errors.join(" | "));
     await page.close();
   }
 } finally {
