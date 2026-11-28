@@ -120,6 +120,9 @@ vm.runInContext(part('  function nearestInRow(', '  // which app a grid tile is'
 // the Plex card helpers renderShelf asks (not the on-TV app here, so no Plex line)
 vm.runInContext(part('  var PLEX_PKG = ', '  function plexLoad('), context);
 context.ON_TV = false; context.NOBODY = false;
+// the new layout's switch (html.redesign): never on in the Loop look
+context.redesignOn = () => false; context.syncRedesign = () => {};
+context.kwHead = () => context.t("keep_watching");
 const tick = () => new Promise((r) => setImmediate(r));
 
 (async function () {
@@ -891,7 +894,7 @@ console.log('Loop look version tests passed.');
     date.appendChild(line); date.scrollWidth = 0; date.clientWidth = 0;
     const np = box(o.np || rect(0, 0, 0, 0)); if (o.np) np.classList.add('on');
     const els2 = { date, quick: el('div'), qbtns: box(o.q), people: box(o.people || rect(0, 0, 0, 0)), np };
-    const ctx = { LOOP: o.loop !== false, NIGHT: true, innerWidth: 1920, document: { documentElement: { dir: o.rtl ? 'rtl' : 'ltr' } }, $: (id) => els2[id] };
+    const ctx = { redesignOn: () => false, LOOP: o.loop !== false, NIGHT: true, innerWidth: 1920, document: { documentElement: { dir: o.rtl ? 'rtl' : 'ltr' } }, $: (id) => els2[id] };
     vm.createContext(ctx);
     vm.runInContext(part('  function fitDate() {', '  // Sun-synchronized'), ctx);
     ctx.fitDate();

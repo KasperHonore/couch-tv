@@ -53,6 +53,7 @@ function render(language, place) {
     CLOCK24: true,
     DATE_BARS: false,
     NIGHT: true,
+    redesignOn: () => false,
     SUN_SYNC: false,
     SMART_IDLE: { quiet_hours: {} },
     quickReady: false,
