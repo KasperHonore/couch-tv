@@ -1241,6 +1241,8 @@
     }
     var src = img.getAttribute("data-src") || img.getAttribute("src") || "";
     if (!src) return;
+    // the new layout: no broken picture sign on a card while it waits; it shows again once a picture loads
+    if (redesignOn() && !img.onload) { img.classList.add("rd-wait"); img.onload = function () { img.classList.remove("rd-wait"); }; }
     img.setAttribute("data-src", src);
     img.setAttribute("data-retry", String(n + 1));
     setTimeout(function () {
@@ -4705,6 +4707,9 @@
     if (picMode && picMode !== "other") return picMode.charAt(0).toUpperCase() + picMode.slice(1).replace(/-/g, " ");
     return t("picture_mode");
   }
+  // a button's markup, written only when it changed: the clock's minute tick calls renderQuick(), and rewriting
+  // the same icons every minute cost a style and layout pass for nothing
+  function qHtml(el, html) { if (el._qh !== html) { el.innerHTML = html; el._qh = html; } }
   function renderQuick() {
     quickReady = true;
     var box = $("qbtns"), vis = quickShown(), key = vis.join(",");
@@ -4719,44 +4724,44 @@
       var el = $("q-" + q);
       if (q === "sleep") {
         // Loop: the minutes left replace the glyph, in the accent (app.css .qmin)
-        el.innerHTML = (LOOP && m ? '<b class="qmin">' + m + "</b>" : ICONS.moon) + "<span>" + esc(m ? t(NIGHT ? "off_in_night" : "off_in", { m: m }) : t("sleep_timer")) + "</span>";
+        qHtml(el, (LOOP && m ? '<b class="qmin">' + m + "</b>" : ICONS.moon) + "<span>" + esc(m ? t(NIGHT ? "off_in_night" : "off_in", { m: m }) : t("sleep_timer")) + "</span>");
         el.classList.toggle("set", !!m);
       } else if (q === "picture") {
-        el.innerHTML = ICONS.picture + "<span>" + esc(picLabel()) + "</span>";
+        qHtml(el, ICONS.picture + "<span>" + esc(picLabel()) + "</span>");
         el.classList.toggle("off", !picCanSet);
       } else if (q === "look") {
         var nextLbl = THEME === "night" ? t("oled_look") : THEME === "oled" ? t("classic_look") : THEME === "classic" ? t("look_loop") : t("night_look");
-        el.innerHTML = ICONS.look + "<span>" + esc(nextLbl) + "</span>";
+        qHtml(el, ICONS.look + "<span>" + esc(nextLbl) + "</span>");
       } else if (q === "soundscape") {
         var curSound = window.Soundscape ? window.Soundscape.current() : "off";
         var isPlaying = curSound !== "off";
         var lbl = isPlaying ? (t("sound_" + curSound) || curSound) : t("soundscape");
-        el.innerHTML = ICONS.soundscape + "<span>" + esc(lbl) + "</span>";
+        qHtml(el, ICONS.soundscape + "<span>" + esc(lbl) + "</span>");
         el.classList.toggle("set", isPlaying);
       } else if (q === "headphones") {
-        el.innerHTML = ICONS.headphones + "<span>" + esc(t("headphones")) + "</span>";
+        qHtml(el, ICONS.headphones + "<span>" + esc(t("headphones")) + "</span>");
       } else if (q === "screen_off") {
-        el.innerHTML = ICONS.screen_off + "<span>" + esc(t("screen_off")) + "</span>";
+        qHtml(el, ICONS.screen_off + "<span>" + esc(t("screen_off")) + "</span>");
       } else if (q === "input") {
-        el.innerHTML = ICONS.input + "<span>" + esc(t("input")) + "</span>";
+        qHtml(el, ICONS.input + "<span>" + esc(t("input")) + "</span>");
       } else if (q === "screensaver") {
-        el.innerHTML = ICONS.screensaver + "<span>" + esc(t("quick_screensaver")) + "</span>";
+        qHtml(el, ICONS.screensaver + "<span>" + esc(t("quick_screensaver")) + "</span>");
       } else if (q === "extend") {
-        el.innerHTML = ICONS.devmode + "<span>" + esc(t(devBusy ? "dev_extending" : "dev_extend")) + "</span>";
+        qHtml(el, ICONS.devmode + "<span>" + esc(t(devBusy ? "dev_extending" : "dev_extend")) + "</span>");
         el.classList.toggle("set", devBusy);
       } else if (q === "bluetooth" || q === "network") {
-        el.innerHTML = ICONS[q] + "<span>" + esc(t(q)) + "</span>";
+        qHtml(el, ICONS[q] + "<span>" + esc(t(q)) + "</span>");
       } else if (q === "tvsettings") {
-        el.innerHTML = ICONS.gear + "<span>" + esc(t("gear_tv")) + "</span>";
+        qHtml(el, ICONS.gear + "<span>" + esc(t("gear_tv")) + "</span>");
       } else if (q === "reminder") {
-        el.innerHTML = ICONS.reminder + "<span>" + esc(t("quick_reminder")) + "</span>";
+        qHtml(el, ICONS.reminder + "<span>" + esc(t("quick_reminder")) + "</span>");
         el.setAttribute("aria-label", t("quick_reminder"));
       } else if (q === "photoinfo") {
-        el.innerHTML = ICONS.info + "<span>" + esc(t("photo_info")) + "</span>";
+        qHtml(el, ICONS.info + "<span>" + esc(t("photo_info")) + "</span>");
         el.setAttribute("aria-label", t("photo_info"));
       } else if (q === "settings") {
         // the update dot the gear tile had comes along to the top right
-        el.innerHTML = ICONS.gear + "<span>" + esc(t("settings")) + "</span>" + (updReady() ? '<i class="dot" aria-label="' + esc(t("upd_gear", { v: UPD.latest, c: UPD.current || "" })) + '"></i>' : "");
+        qHtml(el, ICONS.gear + "<span>" + esc(t("settings")) + "</span>" + (updReady() ? '<i class="dot" aria-label="' + esc(t("upd_gear", { v: UPD.latest, c: UPD.current || "" })) + '"></i>' : ""));
         el.setAttribute("aria-label", t("settings"));
       }
     });

@@ -802,7 +802,7 @@ console.log('Loop look version tests passed.');
 // like a card that had no picture; any other card's picture gives way to the show's title (g03: it was left
 // as an empty tile; with an app it first tries the app's banner, see tests/test_social_bugs_browser.mjs)
 {
-  const w = {}, ctx = { window: w, setTimeout: () => 0, iconUrl: () => null, document: { documentElement: { contains: () => true }, createElement: (t) => el(t) } };
+  const w = {}, ctx = { window: w, setTimeout: () => 0, iconUrl: () => null, redesignOn: () => false, document: { documentElement: { contains: () => true }, createElement: (t) => el(t) } };
   vm.createContext(ctx);
   vm.runInContext(part('  var ART_RETRY_MS', '  function glassSetting()'), ctx);
   const card = (cls) => {
