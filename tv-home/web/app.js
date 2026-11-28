@@ -1934,9 +1934,55 @@
       document.body.appendChild(el);
     }
     var s = SCENES[scene], show = PHOTO_META_LINE && IMMICH && NIGHT && !LOOP && !designBackground();
+    if (redesignOn()) { rdCaptions(el, show ? rdWallScene() : null); return; }
     var text = !show ? "" : s && s.pair ? pairLine(s) : photoLine(photoMetaOf(s));
     el.textContent = text;
     el.classList.toggle("on", !!text);
+  }
+  // ==== redesign: bottom ==== The new layout's photo captions (html.redesign; app.css "redesign: bottom"): the
+  // place and date read as a caption of the photograph, under the dock. One photo: bottom left. Two side by side:
+  // the left one's bottom left and the right one's bottom right, each under its own photo; the same place and day
+  // for both: one caption in the middle. A part Immich does not know is left out (photoLine). The two sit in
+  // #photo-meta with the pair's separator between them, hidden, so its text still reads as one line.
+  // Which photo is on screen: the wallpaper's own answer when it gives one (window.CouchWall), else the scene.
+  function rdWallScene() {
+    var W = window.CouchWall;
+    if (W && typeof W.current === "function") {
+      try { var c = W.current(); if (c && typeof c === "object" && (c.pair || c.imId)) return c; } catch (e) {}
+    }
+    return SCENES[scene];
+  }
+  function rdCaptionParts(s) {
+    if (!s || !s.immich) return {};
+    if (s.pair) {
+      var a = photoLine(IM_META[s.pair[0]] || null), b = photoLine(IM_META[s.pair[1]] || null);
+      return a && a === b ? { c: a } : { l: a, r: b };
+    }
+    return { l: photoLine(photoMetaOf(s)) };
+  }
+  var rdCapTimer = 0, rdCapHooked = false;
+  function rdCaptions(el, s) {
+    var W = window.CouchWall;
+    if (!rdCapHooked && W && typeof W.onChange === "function") {
+      rdCapHooked = true;
+      try { W.onChange(function () { photoMetaLine(); }); } catch (e) {}
+    }
+    var p = rdCaptionParts(s), key = [p.c || "", p.l || "", p.r || ""].join("\n");
+    if (el.__rdKey === key && el.__rdText === el.textContent) return;   // the same words: no fade, nothing drawn
+    var cap = function (cls, text) { return '<span class="rd-cap ' + cls + '">' + esc(text) + "</span>"; };
+    var html = p.c ? cap("rd-cap-c", p.c)
+      : (p.l ? cap("rd-cap-l", p.l) : "") + (p.l && p.r ? '<span class="rd-cap-sep">' + PAIR_SEP + "</span>" : "") + (p.r ? cap("rd-cap-r", p.r) : "");
+    var put = function () {
+      rdCapTimer = 0;
+      el.innerHTML = html;
+      el.__rdKey = key; el.__rdText = el.textContent;
+      el.classList.remove("rd-swap");
+      el.classList.toggle("on", !!html);
+    };
+    clearTimeout(rdCapTimer);
+    // a new photo: the old words fade out first, then the new ones fade in (app.css, .rd-swap)
+    if (html && el.classList.contains("on") && el.textContent) { el.classList.add("rd-swap"); el.__rdKey = key; el.__rdText = null; rdCapTimer = setTimeout(put, 260); }
+    else put();
   }
 
   // Your own scenes (home.my_scenes in config.json), made with tools/make-scene.py: the photo, glass
@@ -3905,11 +3951,11 @@
       if (stEl) {
         var headMode = SPOTIFY.separate_row === false || SPOTIFY.separate_row === "kw" ? "kw" : (SPOTIFY.separate_row === "none" ? "none" : "np");
         if (on && headMode === "none") {
-          stEl.textContent = anyone ? t("keep_watching") : "";
+          stEl.textContent = anyone ? kwHead() : "";
         } else if (on && headMode === "np") {
-          stEl.textContent = anyone ? (t("np_head") + " · " + t("keep_watching")) : t("np_head");
+          stEl.textContent = anyone ? (t("np_head") + " · " + kwHead()) : t("np_head");
         } else {
-          stEl.textContent = t("keep_watching");
+          stEl.textContent = kwHead();
         }
       }
     }
@@ -5072,12 +5118,29 @@
   // What Photo information lists about one photo, below its place and date
   function piRows(m) {
     var rows = [];
+    // the new layout (html.redesign) also says when it was taken, to the minute, and who is in it when Immich
+    // named them in what the app handed over (m.people; no extra Immich request is made for it)
+    if (redesignOn() && rdTaken(m)) rows.push([t("pi_taken"), rdTaken(m)]);
+    if (redesignOn() && Array.isArray(m.people)) {
+      var who = m.people.map(function (x) { return String((x && x.name) || x || "").trim(); }).filter(function (x) { return !!x; });
+      if (who.length) rows.push([t("pi_people"), who.join(", ")]);
+    }
     if (IMMICH && IMMICH.album) rows.push([t("pi_album"), m.album || IMMICH.album]);
     else if (m.album) rows.push([t("pi_album"), m.album]);
     if (piCamera(m)) rows.push([t("pi_camera"), piCamera(m)]);
     if (m.lens) rows.push([t("pi_lens"), String(m.lens)]);
     if (piSize(m)) rows.push([t("pi_size"), piSize(m)]);
     return rows;
+  }
+  // "14 July 2023, 18:32", in the photo's own time zone when Immich knows it, on the TV's 12 or 24 hour clock
+  function rdTaken(m) {
+    if (!m || !m.date) return "";
+    var d = new Date(m.date);
+    if (isNaN(d.getTime())) return "";
+    var loc = window.I18N && I18N.locale ? I18N.locale() : undefined;
+    var o = { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", hour12: !CLOCK24 };
+    if (m.tz) { try { return d.toLocaleString(loc, Object.assign({ timeZone: String(m.tz) }, o)); } catch (e) {} }
+    try { return d.toLocaleString(loc, o); } catch (e) { return ""; }
   }
   function piDl(rows, cls, side) {
     return rows.length ? '<dl class="pi-rows' + (cls ? " " + cls : "") + '"' + (side ? ' data-side="' + side + '"' : "") + ">" +
@@ -5286,6 +5349,8 @@
     if (it.episode_title) parts.push(it.episode_title);
     return parts.join("  ·  ");
   }
+  // the row's heading: "Continue watching" in the new layout (html.redesign), Keep watching everywhere else
+  function kwHead() { return t(redesignOn() ? "continue_watching" : "keep_watching"); }
   // ---- Plex cards (docs/SPEC-GAP-ANALYSIS.md 1.4, contract C2): the on-TV app's own Plex list for the
   // person watching. "next" is the next episode, not started: it says so and has no bar. A film says Film,
   // an episode its season and episode. The time left comes from remaining_ms. Every word goes through t().
@@ -5690,6 +5755,30 @@
   function postersFit() { return NIGHT && !LOOP && !LOCAL_SPOTIFY && !(typeof CouchDesign !== "undefined" && CouchDesign.on()); }
   function nightPosters() { return postersFit() && KW_POSTER; }
 
+  // One Continue watching card in the new layout (html.redesign; app.css "redesign: bottom"): the artwork with the
+  // app's mark small in its corner, then the title, the season and episode, the time left and the bar. The words
+  // are the ones the Night cards use (plexBits for Plex: Next episode, Film, S2 E5, the episode's name).
+  function rdCardHTML(it) {
+    var art = slim(it.backdrop || it.poster), pkg = it.app && it.app.package, lg = appLogo(pkg);
+    var ep, left = "";
+    if (it.kind === "video") ep = t("video_card");
+    else if (isPlex(it)) {
+      var bits = plexBits(it);
+      if (it.kind !== "next" && it.remaining_ms > 0) { left = plexLeft(it.remaining_ms); bits.pop(); }   // plexBits ends with the time left
+      ep = bits.join(" · ");
+    } else ep = it.season && it.episode ? "S" + it.season + " E" + it.episode : (it.episode_title || "");
+    // the mark is small and quiet: the app's vector logo drawn at the mark's own size, else its icon
+    var mark = lg ? window.APP_LOGOS.svg(window.CouchApps.idOf(pkg), lg.word ? 1.125 : 0.875, lg.word ? 4 : 3)
+      : pkg && iconUrl(pkg) ? '<img src="' + esc(iconUrl(pkg)) + '" alt="" data-err="remove">' : "";
+    var name = lg && lg.word ? "" : esc(it.app ? it.app.name : "");
+    return '<div class="tile ncard rd-card' + plexCls(it) + '"><div class="rd-art">' +
+      (art ? '<img class="thumb" src="' + esc(art) + '" alt="" decoding="async" data-err="kwretry" data-pkg="' + esc(pkg || "") + '">' : '<span class="thumb none"></span>') +
+      (mark || name ? '<span class="nap rd-mark' + (lg ? " hasl" : "") + '">' + mark + (name ? "<em>" + name + "</em>" : "") + "</span>" : "") +
+      '</div><div class="t"><b>' + esc(it.title) + "</b>" + (ep ? '<i class="rd-ep">' + esc(ep) + "</i>" : "") +
+      (left ? '<i class="rd-left">' + esc(left) + "</i>" : "") +
+      (barOf(it) ? '<span class="nbar"><i style="width:' + Math.round(barOf(it) * 100) + '%"></i></span>' : "") + "</div></div>";
+  }
+
   function renderShelf() {
     var track = $("shelf");
     document.documentElement.classList.toggle("kw-poster", nightPosters());
@@ -5703,7 +5792,7 @@
     // custom cards keep the row (and its heading) even with Keep watching switched off
     document.documentElement.classList.toggle("kw-off", !KW_ON && !CARDS.length);
     var following = followName();
-    var kwText = following ? t("recently_on", { app: following }) : t(data.shows.length || !CARDS.length ? "keep_watching" : "custom_cards");
+    var kwText = following ? t("recently_on", { app: following }) : (data.shows.length || !CARDS.length ? kwHead() : t("custom_cards"));
     var headMode = SPOTIFY.separate_row === false || SPOTIFY.separate_row === "kw" ? "kw" : (SPOTIFY.separate_row === "none" ? "none" : "np");
     if (NIGHT && npVisible() && headMode === "none") {
       $("shelf-title").textContent = rowHasCards() ? kwText : "";
@@ -5746,6 +5835,13 @@
           (barOf(it) ? '<span class="lbar"><i style="width:' + Math.round(barOf(it) * 100) + '%"></i></span>' : "") +
           "</div><b>" + esc(it.title) + "</b><i>" + esc(loopSub(it)) + "</i></div>";
       }).join("");
+      shelfEls = Array.prototype.slice.call(track.children);
+      addCards(track);
+      return;
+    }
+    if (redesignOn() && !nightPosters()) {
+      // the new layout: Continue watching cards (rdCardHTML), the same .ncard tiles the remote and frost.js know
+      track.innerHTML = data.shows.map(rdCardHTML).join("");
       shelfEls = Array.prototype.slice.call(track.children);
       addCards(track);
       return;
@@ -6548,9 +6644,43 @@
     var rows = DOCK_BANNERS && !expanded ? Math.ceil(gridEls.length / GRID_COLS) : 1;
     var row = rows > 1 && (zone === "grid" || zone === "gear" || zone === "appmenu") ? Math.floor(g / GRID_COLS) : 0;
     el.classList.toggle("dock-down", row > 0);
+    rdDockScroll();
     if (rows <= 1) { apps.style.bottom = ""; apps.style.transform = ""; return; }
+    // the new layout: the dock's left edge stays on the margin (no centring), above the photo captions
+    if (redesignOn()) {
+      apps.style.bottom = "calc(var(--rd-dock-bottom) - " + (rows - 1) * BANNER_ROW_REM + "rem)";
+      apps.style.transform = "translateY(" + (-row * BANNER_ROW_REM) + "rem)";
+      return;
+    }
     apps.style.bottom = (2.875 - (rows - 1) * BANNER_ROW_REM) + "rem";
     apps.style.transform = "translateX(-50%) translateY(" + (-row * BANNER_ROW_REM) + "rem)";
+  }
+
+  // The new layout's dock (html.redesign) is one row, its left edge on the margin, as wide as its tiles. Wider
+  // than the screen's content area (a long dock: inputs, Smart home, more apps than usual): it keeps that width
+  // and its tiles slide inside it (--rd-dock-x, app.css), so the one under the remote is always in full view.
+  var rdDockX = 0;
+  function rdDockScroll() {
+    var grid = $("grid");
+    if (!grid) return;
+    var x = 0, over = 0;
+    if (redesignOn() && !expanded && !DOCK_MAC && !DOCK_BANNERS && gridEls.length && document.documentElement.dir !== "rtl") {
+      var pad = parseFloat(getComputedStyle(grid).paddingRight) || 0, last = gridEls[gridEls.length - 1];
+      over = Math.max(0, Math.ceil(last.offsetLeft + last.offsetWidth + pad - grid.clientWidth));
+      if (over > 0) {
+        x = rdDockX;
+        var el = zone === "grid" || zone === "appmenu" ? gridEls[g] : null;
+        if (el) {
+          if (el.offsetLeft - x < pad) x = el.offsetLeft - pad;
+          else if (el.offsetLeft + el.offsetWidth - x > grid.clientWidth - pad) x = el.offsetLeft + el.offsetWidth - (grid.clientWidth - pad);
+        }
+        x = Math.max(0, Math.min(over, Math.round(x)));
+      }
+    }
+    rdDockX = x;
+    grid.classList.toggle("rd-scroll", over > 0);
+    if (x) grid.style.setProperty("--rd-dock-x", -x + "px");
+    else grid.style.removeProperty("--rd-dock-x");
   }
 
   // Classic and OLED: eight tiles to a row, and only the first rows fit under the clock. When More apps
@@ -6682,7 +6812,10 @@
         : expanded ? 12 : Math.max(1, Math.min(12, gridItems.length));
       // a design's dock can be a column, a grid or a wrapped row: the remote follows its shape (design.js)
       if (!expanded && typeof CouchDesign !== "undefined" && CouchDesign.on()) GRID_COLS = CouchDesign.cols(GRID_COLS, gridItems.length);
+      // the new layout (html.redesign): one row, however many tiles (rdDockScroll slides a long one), icons of --rd-icon
+      if (redesignOn() && !expanded && !DOCK_BANNERS) GRID_COLS = Math.max(1, gridItems.length);
       $("grid").style.gridTemplateColumns = "repeat(" + GRID_COLS + ", " + dockTileRem() + "rem)";
+      if (redesignOn() && !DOCK_BANNERS) $("grid").style.gridTemplateColumns = "repeat(" + GRID_COLS + ", var(--rd-icon))";
       if (NIGHT) {
         var gEl = $("grid"), sEl = $("shelf-section");
         if (gEl && sEl) {
@@ -6698,6 +6831,8 @@
     gridEls = placeTiles($("grid"), gridItems.map(appHTML));
     if (OLD_ENGINE) {
       if (NIGHT) $("grid").style.width = (GRID_COLS * dockTileRem() + (GRID_COLS - 1) * 1.625 + (LOOP ? 0 : 3.5)) + "rem";
+      // the new layout's sizes are tokens: an engine without custom properties keeps the width above
+      if (NIGHT && redesignOn() && !DOCK_BANNERS) $("grid").style.width = "calc(" + GRID_COLS + " * var(--rd-icon) + " + (GRID_COLS - 1) + " * var(--rd-icon-gap) + 2 * var(--rd-dock-pad))";
       var lastRow = Math.floor((gridEls.length - 1) / GRID_COLS) * GRID_COLS;
       gridEls.forEach(function (el, i) {
         if (i % GRID_COLS === GRID_COLS - 1) el.classList.add("end-col");
@@ -6706,6 +6841,7 @@
     }
     clearIcons();
     renderHint();
+    if (NIGHT && !LOOP) rdDockScroll();
     if (!expanded) warmMoreApps();
   }
 
@@ -7712,7 +7848,7 @@
   }
 
   function staticText() {
-    $("shelf-title").textContent = t("keep_watching");
+    $("shelf-title").textContent = kwHead();
     $("people-pop").setAttribute("aria-label", t("who_watching"));
     $("apps-section").setAttribute("aria-label", t("apps"));
     $("settings").setAttribute("aria-label", t("set_title"));

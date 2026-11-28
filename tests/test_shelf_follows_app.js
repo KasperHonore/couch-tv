@@ -39,7 +39,7 @@ const context = {
   t: (k, v) => (k === 'recently_on' ? 'Recently on ' + v.app : k),
   esc: (v) => String(v == null ? '' : v), slim: (u) => u, iconUrl: () => '',
   renderPeople() {}, addCards() {}, kidsOn: () => false, npVisible: () => false, gridKey: (a) => 'app:' + a.package,
-  whoIndex: () => 0, peopleCount: () => 1,
+  whoIndex: () => 0, peopleCount: () => 1, redesignOn: () => false,
   scrollCalls: 0, scrollShelf() { context.scrollCalls++; },
   KEEP_MAX: 10, KW_ON: true, NIGHT: false, SPOTIFY: {}, CARDS: [], SHELF_FOLLOW: true, lift: null, touched: true, ON_TV: false, NOBODY: false,
   PEOPLE: [{ id: 'p1', name: 'Person 1' }], who: 'p1',
