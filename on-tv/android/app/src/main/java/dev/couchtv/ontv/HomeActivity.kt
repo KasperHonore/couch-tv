@@ -137,6 +137,11 @@ class HomeActivity : Activity() {
                         val f = Photos.file(u.lastPathSegment ?: "") ?: return null
                         return WebResourceResponse("image/jpeg", null, f.inputStream())
                     }
+                    // a photo from the chosen Immich album (Immich.kt), fetched by the app with her session
+                    if (u.pathSegments.firstOrNull() == "immich") {
+                        val (f, type) = Immich.photo(u.lastPathSegment ?: "") ?: return null
+                        return WebResourceResponse(type, null, f.inputStream())
+                    }
                     if (u.pathSegments.firstOrNull() == "art") {
                         val b = WatchNext.art(u.lastPathSegment ?: "") ?: return null
                         return WebResourceResponse("image/jpeg", null, ByteArrayInputStream(b))

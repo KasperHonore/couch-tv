@@ -448,6 +448,7 @@
     more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
     gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     designer: '<svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="13" rx="2.5"/><path d="M8 21h8M12 17.5V21M9 13l5.5-5.5 2 2L11 15H9z"/></svg>',
+    backgrounds: '<svg viewBox="0 0 24 24"><rect x="6.5" y="3.5" width="15" height="12" rx="2.5"/><path d="M2.5 8.5v9a3 3 0 0 0 3 3h11"/><path d="M6.5 12.5l4-4 3.5 3.5 2-2 5.5 5"/></svg>',
     look: '<svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="M2.5 16l5.5-5.5 4.5 4.5 3-3 6 6"/><circle cx="16.5" cy="8.8" r="1.6"/></svg>',
     soundscape: '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
     screen_off: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16v4M3 3l18 18"/></svg>',
@@ -1124,11 +1125,14 @@
     HIDDEN_TV = (Array.isArray(ST.hidden_apps) ? ST.hidden_apps : []).filter(function (p) { return typeof p === "string"; });
     SCENE_LIB = BUILT_IN.concat(myScenes(HOME.my_scenes));
     if (HOME.bing_daily_background === true && TV && TV.dailyBingPhoto) SCENE_LIB.push(BING_SCENE);
+    IMMICH = ON_TV && CFG.immich && Array.isArray(CFG.immich.photos) && CFG.immich.photos.length ? CFG.immich : null;
+    if (IMMICH) { SCENE_LIB = immichScenes(IMMICH); if (!SCENE_LIB.length) { IMMICH = null; SCENE_LIB = BUILT_IN.concat(myScenes(HOME.my_scenes)); } }
     var st = sceneState();
     SCENES = st.order.filter(function (id) { return st.off.indexOf(id) < 0; }).map(sceneById).filter(Boolean);
     if (!SCENES.length) SCENES = [SCENE_LIB[0]];
     SCENE_MS = Math.max(5, parseInt(ST.scene_seconds || HOME.scene_seconds, 10) || 20) * 1000;
     SUN_SYNC = typeof ST.sun_sync === "boolean" ? ST.sun_sync : !!HOME.sun_sync;
+    if (IMMICH) SUN_SYNC = false;   // following the sun picks among the built-in scenes, which are away
     var people = CFG.people || [{ id: "person1", name: "Person 1" }, { id: "person2", name: "Person 2" }];
     // people added, renamed or removed in Home settings with no bridge to keep them
     var lst = kept("tvhome.people.list");
@@ -1575,6 +1579,32 @@
   var SCENES = SCENE_LIB.slice(), SCENE_MS = 20000, SUN_SYNC = false;
   var scene = 0, sceneEls = [], glassShown = "", lastKeyAt = 0;
 
+  // ---------------- Home settings, Backgrounds: an Immich album behind the clock (on-TV app only) ----------------
+  // The app signs in to Immich and keeps the album's photo ids (on-tv Immich.kt); config.js hands them over as
+  // COUCH_CONFIG.immich = { album, photos: [ids], sig }. Each photo is a scene like the household's own photos
+  // (no cut-out, the clock frosts the photo itself), drawn from http://tvos.invalid/immich/<id>, which the app
+  // answers from its cache. While an album is chosen it replaces the built-in scenes. IMMICH_SHOW photos are
+  // picked at random per page load, and a fresh pick is made when the home comes back after IMMICH_FRESH_MS.
+  var IMMICH = null, IMMICH_SHOW = 60, IMMICH_FRESH_MS = 4 * 3600000, IMMICH_AT = Date.now(), IMMICH_CHECKING = false;
+  function immichScenes(cfg) {
+    var ids = (cfg && Array.isArray(cfg.photos) ? cfg.photos : []).filter(function (id) { return typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id); });
+    for (var i = ids.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = ids[i]; ids[i] = ids[j]; ids[j] = x; }
+    return ids.slice(0, IMMICH_SHOW).map(function (id, n) {
+      return { id: "im-" + id, src: "http://tvos.invalid/immich/" + encodeURIComponent(id), own: true, immich: true, n: n + 1, fg: false, glass: false };
+    });
+  }
+  // On every refresh (the home coming back): the app says what it holds now. A new album, new photos, signing
+  // out, or a pick older than IMMICH_FRESH_MS starts the home again so the scenes follow.
+  function immichCheck() {
+    if (!ON_TV || IMMICH_CHECKING || OFFLINE) return;
+    IMMICH_CHECKING = true;
+    api("GET", "/api/immich").then(function (j) {
+      IMMICH_CHECKING = false;
+      var im = j && j.immich, now = im && im.album && im.count ? String(im.sig) : "", had = IMMICH ? String(IMMICH.sig) : "";
+      if (now !== had || (IMMICH && Date.now() - IMMICH_AT > IMMICH_FRESH_MS)) restart();
+    }, function () { IMMICH_CHECKING = false; });
+  }
+
   // Your own scenes (home.my_scenes in config.json), made with tools/make-scene.py: the photo, glass
   // copy and cut-out in backgrounds/mine/, and how its clock looks. Anything odd falls back to the
   // built-in look, and the clock is kept above Keep watching and the dock whatever the numbers say.
@@ -1627,6 +1657,8 @@
   // Which scenes take turns and in what order: Home settings (scene_order, scenes_off) when set,
   // else home.scenes from config.json, with anything not listed there switched off.
   function sceneState() {
+    // an Immich album: its photos only, every one on, in the random order they were picked
+    if (IMMICH) return { order: SCENE_LIB.map(function (x) { return x.id; }), off: [], all: SCENE_LIB.slice() };
     var all = SCENE_LIB.concat(ownScenes()), ids = all.map(function (x) { return x.id; });
     var uniq = function (id, i, a) { return ids.indexOf(id) >= 0 && a.indexOf(id) === i; };
     var order, off;
@@ -6553,7 +6585,7 @@
   // Slimmed 27 Nov 2026 (mockup 3): four sections and More. People, photos, town, Wi-Fi and the linking
   // codes are the account's job now, so Location and People are gone from the TV. SECS is what More opens
   // (football and updates are spliced in before the last one, About, below).
-  var PRIMARY = [["phone", "bolt"], ["picture", "look"], ["remote", "apps"], ["thistv", "screen"], ["more", "chevron"]];
+  var PRIMARY = [["phone", "bolt"], ["picture", "look"], ["backgrounds", "backgrounds"], ["remote", "apps"], ["thistv", "screen"], ["more", "chevron"]];
   var SECS = [["language", "globe"], ["weather", "cloud"], ["designer", "designer"], ["about", "info"]];
   var SET = { more: false, col: "secs", sec: 0, ri: 0, keyFocus: null, sub: null, lift: null, confirm: null, dirty: false, typing: null,
     msg: "", geo: { q: "", list: null, busy: false, err: false } };
@@ -6734,6 +6766,7 @@
   function secName(id) {
     // the new left list (28 Nov 2026: in every language the TV speaks); about is now Help and reset
     var n = { about: "sec_help" };
+    if (id === "backgrounds") return "Backgrounds";
     return id === "designer" ? "Designs" : t(n[id] || "sec_" + id);
   }
   function rowsNow() { return SET.sub ? SET.sub.rows() : sectionRows(secsNow()[SET.sec][0]); }
@@ -6870,6 +6903,7 @@
   function sectionRowsAll(id) {
     if (id === "phone") return setupPhoneRows();
     if (id === "picture") return lookRows().concat(musicRows());
+    if (id === "backgrounds") return backgroundsRows();
     if (id === "remote") return quickRows().concat(appsRows());
     if (id === "thistv") return thisTvRows();
     if (id === "more") return moreRows();
@@ -7184,6 +7218,135 @@
       mine.state = "error"; mine.msg = (e && e.message) || ""; inboxEnded(mine);
     });
   }
+  // ---- Backgrounds: built-in scenes, or an Immich album chosen on the phone (Immich.kt, on-tv/web/immich.html) ----
+  var IM = { state: null, link: "", busy: false, err: "", timer: 0, albums: null, albumsErr: "", picking: "" };
+  function goBackgrounds() { SET.sub = null; SET.sec = secIndex("backgrounds"); SET.col = "rows"; SET.ri = 0; SET.keyFocus = null; renderSettings(); }
+  function imLoad() {
+    if (!ON_TV) return;
+    api("GET", "/api/immich").then(function (j) { IM.state = j.immich; IM.err = ""; if (imShown(false)) renderSettings(); },
+      function (e) { IM.err = (e && e.message) || "The app did not answer."; if (imShown(false)) renderSettings(); });
+  }
+  function imShown(sub) {
+    if (zone !== "settings") return false;
+    if (sub) return !!SET.sub && SET.sub.id === "immich-phone";
+    var sc = secsNow()[SET.sec];
+    return !SET.sub && !!sc && sc[0] === "backgrounds";
+  }
+  function backgroundsRows() {
+    var rows = [head("Behind the clock")];
+    if (!ON_TV) { rows.push(info("bg-only-tv", "Immich photos need the Couch TV app on this TV.")); return rows; }
+    var st = IM.state;
+    if (!st && !IM.busy) { IM.busy = true; setTimeout(function () { IM.busy = false; imLoad(); }, 0); }
+    var on = !!(st && st.album && st.count);
+    rows.push({ kind: "check", key: "bg-scenes", label: "Built-in scenes", sub: "Night, Golden hour, Waterline, Fog and Dawn", checked: !on,
+      act: function () { if (on) imOff(); } });
+    var signedIn = !!(st && st.signed_in);
+    rows.push({ kind: "check", key: "bg-immich", label: "Immich",
+      sub: on ? st.album.name + " · " + st.count + " photos" + (st.user ? " · " + st.user : "")
+        : st && st.signed_in ? "Signed in as " + st.user + ". Pick an album."
+        : "Photos from an album on " + (st && st.server ? st.server.replace(/^https?:\/\//, "") : "your Immich"),
+      checked: on, act: function () { if (signedIn) imOpenAlbums(); else imOpenPhone(); } });
+    if (IM.err) rows.push(info("bg-err", IM.err));
+    if (st && st.signed_in) {
+      rows.push(head("Immich"));
+      rows.push({ kind: "action", key: "bg-pick", label: on ? "Change album" : "Choose an album", sub: on ? "Now: " + st.album.name : "From " + st.user + "'s Immich", act: imOpenAlbums });
+      if (on) rows.push({ kind: "action", key: "bg-refresh", label: "Look for new photos now", sub: "New photos also show up by themselves within 30 minutes", act: function () {
+        api("POST", "/api/immich/refresh", {}).then(function (j) { IM.state = j.immich; SET.msg = "Looking for new photos..."; renderSettings(); }, function () {});
+      } });
+      rows.push({ kind: "action", key: "bg-account", label: "Use another Immich account", sub: "Sign in on your phone", act: imOpenPhone });
+      rows.push({ kind: "action", key: "bg-signout", label: "Sign out of Immich", sub: "Back to the built-in scenes", danger: true, act: imOff });
+    }
+    return rows;
+  }
+  function imOff() {
+    api("POST", "/api/immich/off", {}).then(function (j) { IM.state = j.immich; restart(); }, function (e) { IM.err = (e && e.message) || ""; renderSettings(); });
+  }
+  function imOpenPhone() {
+    clearTimeout(IM.timer);
+    IM.link = ""; IM.err = "";
+    var was = IM.state ? String(IM.state.album && IM.state.album.id) + ":" + IM.state.count : "";
+    SET.sub = { id: "immich-phone", back: "bg-immich", crumb: "Backgrounds", title: function () { return "Immich on your phone"; }, rows: imPhoneRows };
+    SET.col = "rows"; SET.ri = 0; SET.keyFocus = null; SET.msg = "";
+    renderSettings();
+    api("POST", "/api/immich/phone", {}).then(function (j) {
+      IM.link = (j.result && j.result.url) || "";
+      if (!IM.link) IM.err = "This TV has no network address right now.";
+      if (imShown(true)) renderSettings();
+      imPoll(was);
+    }, function (e) { IM.err = (e && e.message) || "The app did not answer."; if (imShown(true)) renderSettings(); });
+  }
+  // while the QR is on screen: once the phone has picked an album, the home starts again with its photos
+  function imPoll(was) {
+    clearTimeout(IM.timer);
+    IM.timer = setTimeout(function () {
+      if (!imShown(true)) return;
+      api("GET", "/api/immich").then(function (j) {
+        IM.state = j.immich;
+        var now = IM.state ? String(IM.state.album && IM.state.album.id) + ":" + IM.state.count : "";
+        if (IM.state && IM.state.album && IM.state.count && now !== was) { restart(); return; }
+        if (imShown(true)) renderSettings();
+        imPoll(was);
+      }, function () { imPoll(was); });
+    }, 3000);
+  }
+  // Change album on the TV itself: the list from the app (/api/immich/albums), OK on one shows its photos
+  function imOpenAlbums() {
+    IM.albums = null; IM.albumsErr = ""; IM.picking = "";
+    SET.sub = { id: "immich-albums", back: "bg-pick", crumb: "Backgrounds", title: function () { return "Choose an album"; }, rows: imAlbumRows };
+    SET.col = "rows"; SET.ri = 0; SET.keyFocus = null; SET.msg = "";
+    renderSettings();
+    api("GET", "/api/immich/albums").then(function (j) {
+      IM.albums = Array.isArray(j.albums) ? j.albums : [];
+      var cur = IM.state && IM.state.album ? "bg-album:" + IM.state.album.id : null;
+      if (cur) SET.keyFocus = cur;
+      if (SET.sub && SET.sub.id === "immich-albums") renderSettings();
+    }, function (e) {
+      IM.albumsErr = (e && e.message) || "Immich did not answer.";
+      if (SET.sub && SET.sub.id === "immich-albums") renderSettings();
+    });
+  }
+  function imAlbumRows() {
+    var rows = [];
+    if (IM.albumsErr) {
+      rows.push(info("bg-albums-err", IM.albumsErr));
+      rows.push({ kind: "action", key: "bg-albums-again", label: "Try again", act: imOpenAlbums });
+      if (/sign in/i.test(IM.albumsErr)) rows.push({ kind: "action", key: "bg-albums-phone", label: "Sign in on your phone", act: imOpenPhone });
+      return rows;
+    }
+    if (!IM.albums) return [info("bg-albums-wait", "Getting your albums...")];
+    if (!IM.albums.length) return [info("bg-albums-none", "No albums yet", "", "Make an album in Immich, then come back here.")];
+    if (IM.picking) rows.push(info("bg-albums-busy", "Getting the photos from " + IM.picking + "..."));
+    var cur = IM.state && IM.state.album ? IM.state.album.id : "";
+    IM.albums.forEach(function (a) {
+      rows.push({ kind: "check", key: "bg-album:" + a.id, label: a.name, checked: a.id === cur,
+        sub: a.count + (a.count === 1 ? " photo" : " photos") + (a.shared ? " · shared" : ""),
+        act: function () { imChoose(a); } });
+    });
+    return rows;
+  }
+  function imChoose(a) {
+    if (IM.picking) return;
+    if (IM.state && IM.state.album && IM.state.album.id === a.id && IM.state.count) { SET.sub = null; SET.keyFocus = "bg-pick"; renderSettings(); return; }
+    IM.picking = a.name; renderSettings();
+    api("POST", "/api/immich/album", { id: a.id }).then(function (j) {
+      IM.picking = ""; IM.state = j.immich;
+      if (j.immich && j.immich.count) { restart(); return; }
+      IM.albumsErr = ""; SET.msg = a.name + " has no photos the TV can show (videos are left out)."; renderSettings();
+    }, function (e) { IM.picking = ""; IM.albumsErr = (e && e.message) || "Immich did not answer."; renderSettings(); });
+  }
+
+  function imPhoneRows() {
+    var rows = [];
+    if (IM.link) {
+      rows.push({ kind: "qr", key: "bg-qr", link: IM.link, label: "Scan this with your phone's camera",
+        sub: "Sign in to Immich with your own account, then pick the album. The photos show here by themselves." });
+      rows.push(info("bg-wait", IM.state && IM.state.signed_in ? "Signed in as " + IM.state.user + ". Waiting for an album..." : "Waiting for your phone...",
+        "", "Your phone must be on the same Wi-Fi as the TV. The code works for 30 minutes."));
+    } else rows.push(info("bg-opening", IM.err || "Making a code for your phone..."));
+    rows.push({ kind: "action", key: "bg-back", label: "Done", act: function () { clearTimeout(IM.timer); SET.sub = null; SET.keyFocus = "bg-immich"; IM.state = null; renderSettings(); } });
+    return rows;
+  }
+
   function inboxRows() {
     var b = INBOX || { state: "gone" }, rows = [];
     if (b.state === "waiting" && b.link) {
@@ -7618,7 +7781,9 @@
     }
     rows.push(head(t("scenes_head")));
     rows.push(info("photos-count-look", photoCountText()));
-    st.order.forEach(function (id) {
+    if (IMMICH) rows.push({ kind: "action", key: "scenes-immich", label: "Showing your Immich album: " + (IMMICH.album || "photos"),
+      sub: "Change it in Backgrounds", act: function () { goBackgrounds(); } });
+    if (!IMMICH) st.order.forEach(function (id) {
       var sc = sceneById(id);
       if (!sc) return;
       var label = sc.dailyBing ? t("scene_bing_daily") : sc.own ? t("scene_photo", { n: sc.n }) : sc.mine ? sc.name || t("scene_mine", { n: sc.n }) : t("scene_" + id);
@@ -9733,6 +9898,7 @@
   // tv.home, then the launcher's tv.resume); the second ask gets the first's result.
   var refreshAt = 0, refreshing = null;
   function refresh() {
+    immichCheck();
     // Home settings open: nothing is reshuffled under it, but a change from the phone's Home settings
     // page still comes in (the town, a photo), so the next change made here does not undo it
     if (zone === "settings" && !lift && !OFFLINE && data.bridge !== false) return syncSettings().then(function () {}, function () {});

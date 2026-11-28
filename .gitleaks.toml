@@ -1,0 +1,14 @@
+# gitleaks (scripts/privacy-scan.sh): the default rules, minus folders git ignores. They hold downloaded
+# tools and build output (a JDK, the Android SDK, Python packages), never anything of the household's,
+# and their test fixtures look like secrets.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "git-ignored tools and build output"
+paths = [
+  '''(^|[\\/])\.venv[\\/]''',
+  '''(^|[\\/])build[\\/]''',
+  '''(^|[\\/])dist[\\/]''',
+  '''(^|[\\/])node_modules[\\/]''',
+]

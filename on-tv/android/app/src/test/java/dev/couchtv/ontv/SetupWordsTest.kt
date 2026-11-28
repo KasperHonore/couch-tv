@@ -96,7 +96,7 @@ class SetupWordsTest {
 
     @Test fun theWatchStepsAreExact() {
         val s = SetupWords.watchSteps("192.0.2.24")
-        assertTrue(s.contains("couch-tv-ontv-watch.apk from github.com/Seagey/couch-tv/releases/latest"))
+        assertTrue(s.contains("couch-tv-ontv-watch.apk from github.com/KasperHonore/couch-tv/releases/latest"))
         assertTrue(s.contains("adb connect 192.0.2.24:5555"))
         assertTrue(s.contains("adb install -r couch-tv-ontv-watch.apk"))
         assertTrue(s.contains("keeps your settings"))

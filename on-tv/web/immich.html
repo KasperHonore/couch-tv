@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Couch TV · Immich</title>
+<style>
+  :root { --bg: #f6f4f0; --card: #fff; --ink: #1d1d22; --soft: #6b6b75; --line: #e4e1da; --accent: #4250af; --bad: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #141418; --card: #1f1f25; --ink: #f2f2f5; --soft: #a3a3ad; --line: #33333b; --accent: #9aa6ff; --bad: #ff8a80; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 28px 16px 48px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  p.lead { color: var(--soft); margin: 0 0 22px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin: 0 0 6px; }
+  input { width: 100%; font: inherit; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); margin-bottom: 14px; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 13px 18px; width: 100%; background: var(--accent); color: #fff; cursor: pointer; }
+  button.plain { background: transparent; color: var(--accent); border: 1px solid var(--line); margin-top: 10px; }
+  button:disabled { opacity: .55; }
+  .msg { min-height: 1.4em; margin: 10px 0 0; color: var(--soft); }
+  .msg.bad { color: var(--bad); }
+  .note { color: var(--soft); font-size: 15px; margin: 14px 0 0; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li button { display: flex; justify-content: space-between; align-items: center; text-align: left; background: var(--card); color: var(--ink);
+    border: 1px solid var(--line); margin-bottom: 10px; font-weight: 500; }
+  li button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+  li small { color: var(--soft); font-weight: 400; margin-left: 12px; white-space: nowrap; }
+  .done { text-align: center; padding: 26px 18px; }
+  .done b { display: block; font-size: 22px; margin-bottom: 6px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Photos on the TV</h1>
+  <p class="lead" id="lead">Sign in to Immich, then pick the album to show behind the clock.</p>
+
+  <form class="card" id="login" hidden autocomplete="on">
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+    <label for="pw">Password</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button id="go" type="submit">Sign in</button>
+    <p class="msg" id="login-msg"></p>
+    <p class="note">The TV makes its own key in your Immich, called "Couch TV", that can only look at albums and photos.
+      Your password is not kept. You can remove the key any time in Immich: Account Settings, API Keys.</p>
+    <button class="plain" id="use-key" type="button">Use an API key instead</button>
+  </form>
+
+  <form class="card" id="keyform" hidden>
+    <label for="key">Immich API key</label>
+    <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <p class="note">In Immich: Account Settings, API Keys, New API Key. Give it these permissions:
+      album.read, asset.read and asset.view.</p>
+    <button id="key-go" type="submit">Use this key</button>
+    <p class="msg" id="key-msg"></p>
+    <button class="plain" id="use-pw" type="button">Sign in with email instead</button>
+  </form>
+
+  <section id="albums" hidden>
+    <div class="card">
+      <p style="margin:0 0 12px" id="who"></p>
+      <ul id="list"></ul>
+      <p class="msg" id="album-msg"></p>
+    </div>
+    <button class="plain" id="out" type="button">Sign out of Immich on the TV</button>
+  </section>
+
+  <div class="card done" id="done" hidden>
+    <b>All set</b>
+    <span id="done-text">The photos are on their way to the TV.</span>
+    <button class="plain" id="again" type="button">Choose another album</button>
+  </div>
+
+  <p class="msg" id="msg"></p>
+</main>
+<script>
+(function () {
+  // The key from the QR code: kept in this page only, and taken out of the address bar at once.
+  var K = new URLSearchParams(location.search).get("k") || "";
+  try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  var $ = function (id) { return document.getElementById(id); };
+  var STATE = null;
+
+  function call(method, path, body) {
+    var url = "/immich/api/" + path + (method === "GET" ? "?k=" + encodeURIComponent(K) : "");
+    var opt = { method: method, headers: { "content-type": "application/json" }, cache: "no-store" };
+    if (method !== "GET") opt.body = JSON.stringify(Object.assign({ k: K }, body || {}));
+    return fetch(url, opt).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok || j.ok === false) throw new Error(j.error || ("The TV answered " + r.status));
+        return j;
+      });
+    });
+  }
+  function say(id, text, bad) { var el = $(id); el.textContent = text || ""; el.className = "msg" + (bad ? " bad" : ""); }
+  function show(which) { ["login", "keyform", "albums", "done"].forEach(function (id) { $(id).hidden = id !== which; }); }
+
+  function load() {
+    say("msg", "Asking the TV...");
+    call("GET", "state").then(function (j) {
+      say("msg", "");
+      STATE = j.immich;
+      if (STATE.signed_in) albums(); else { show("login"); $("email").focus(); }
+    }, function (e) { say("msg", e.message, true); });
+  }
+
+  $("login").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    $("go").disabled = true; say("login-msg", "Signing in...");
+    call("POST", "login", { email: $("email").value, password: $("pw").value }).then(function (j) {
+      $("pw").value = ""; $("go").disabled = false; say("login-msg", "");
+      STATE = j.immich; albums();
+    }, function (e) { $("go").disabled = false; say("login-msg", e.message, true); });
+  });
+
+  $("use-key").addEventListener("click", function () { show("keyform"); $("key").focus(); });
+  $("use-pw").addEventListener("click", function () { show("login"); $("email").focus(); });
+  $("keyform").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    $("key-go").disabled = true; say("key-msg", "Checking the key...");
+    call("POST", "key", { key: $("key").value }).then(function (j) {
+      $("key").value = ""; $("key-go").disabled = false; say("key-msg", "");
+      STATE = j.immich; albums();
+    }, function (e) { $("key-go").disabled = false; say("key-msg", e.message, true); });
+  });
+
+  function albums() {
+    show("albums");
+    $("who").textContent = "Signed in as " + (STATE.user || "you") + ". Which album should the TV show?";
+    $("list").innerHTML = ""; say("album-msg", "Getting your albums...");
+    call("GET", "albums").then(function (j) {
+      var list = j.albums || [];
+      say("album-msg", list.length ? "" : "No albums yet. Make one in Immich, then open this page again.");
+      list.forEach(function (a) {
+        var li = document.createElement("li"), b = document.createElement("button"), small = document.createElement("small");
+        b.type = "button";
+        b.textContent = a.name;
+        small.textContent = a.count + (a.count === 1 ? " photo" : " photos") + (a.shared ? " · shared" : "");
+        b.appendChild(small);
+        if (STATE.album && STATE.album.id === a.id) b.className = "on";
+        b.addEventListener("click", function () { pick(a, b); });
+        li.appendChild(b); $("list").appendChild(li);
+      });
+    }, function (e) {
+      say("album-msg", e.message, true);
+      if (/sign in/i.test(e.message)) { STATE.signed_in = false; show("login"); }
+    });
+  }
+
+  function pick(a, b) {
+    Array.prototype.forEach.call(document.querySelectorAll("#list button"), function (x) { x.disabled = true; });
+    say("album-msg", "Reading " + a.name + "...");
+    call("POST", "album", { id: a.id }).then(function (j) {
+      STATE = j.immich;
+      $("done-text").textContent = j.immich.count
+        ? a.name + ": " + j.immich.count + " photos. They show behind the clock on the TV in a moment."
+        : a.name + " has no photos the TV can show (videos are left out).";
+      show("done");
+    }, function (e) {
+      Array.prototype.forEach.call(document.querySelectorAll("#list button"), function (x) { x.disabled = false; });
+      say("album-msg", e.message, true);
+    });
+  }
+
+  $("again").addEventListener("click", albums);
+  $("out").addEventListener("click", function () {
+    call("POST", "off", {}).then(function (j) { STATE = j.immich; show("login"); say("msg", "Signed out. The TV shows its built-in scenes again."); },
+      function (e) { say("msg", e.message, true); });
+  });
+
+  if (!K) { say("msg", "Open this page from the QR code on the TV.", true); return; }
+  load();
+})();
+</script>
+</body>
+</html>

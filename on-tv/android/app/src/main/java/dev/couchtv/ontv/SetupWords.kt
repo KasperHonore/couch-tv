@@ -112,7 +112,7 @@ object SetupWords {
         return "Home button from a computer, for someone comfortable with a computer. This app came from your phone (couch-tv-ontv.apk), and Google Play Protect blocks the part " +
             "that keeps the Home button in an app installed that way. So on Google TV, and on TVs that open Google's home by name, " +
             "Home keeps opening Google's home. To change that, once: " +
-            "1. On a computer, download couch-tv-ontv-watch.apk from github.com/Seagey/couch-tv/releases/latest. " +
+            "1. On a computer, download couch-tv-ontv-watch.apk from github.com/KasperHonore/couch-tv/releases/latest. " +
             "2. Switch on USB debugging on this TV (the steps above). " +
             "3. On the computer, with Google's adb tool (Android's free computer tool, part of Platform Tools): adb connect $at:5555, then adb install -r couch-tv-ontv-watch.apk " +
             "(press Allow on the TV if it asks). With Wireless debugging instead: first Pair device with pairing code on the TV, " +

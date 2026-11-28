@@ -20,7 +20,7 @@ import org.json.JSONObject
  * QR code for the same steps on a phone.
  */
 object UpdateRules {
-    const val REPO = "Seagey/couch-tv"
+    const val REPO = "KasperHonore/couch-tv"   // the family build's own releases (upstream: Seagey/couch-tv)
     /** Downloader's short code for couch-tv-ontv.apk (the same code the Setup app and couch-tv Studio give). */
     const val CODE = "8180170"
     const val ASSET = "couch-tv-ontv.apk"

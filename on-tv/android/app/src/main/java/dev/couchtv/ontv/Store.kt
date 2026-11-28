@@ -80,6 +80,8 @@ object Store {
         }))
         .put("default_tv", TV_ID)
         .put("mode", "on-tv")
+        // Home settings, Backgrounds: an Immich album's photo ids, only while one is chosen (Immich.kt)
+        .also { c -> Immich.forPage()?.let { c.put("immich", it) } }
         // HDMI ports pinned as dock tiles, in the TV home's home.inputs shape (docs/CONFIG.md).
         // Left out when none are set, so the home is exactly as before.
         .also { c -> inputs().takeIf { it.length() > 0 }?.let { c.put("home", JSONObject().put("inputs", it)) } }

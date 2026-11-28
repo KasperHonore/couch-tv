@@ -40,6 +40,7 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
         when {
             uri.startsWith("/api/") -> api(s)
             uri == "/ha" || uri.startsWith("/ha/") -> haPhone(s)
+            uri == "/immich" || uri.startsWith("/immich/") -> immichPhone(s)
             uri == "/setup" || uri == "/setup/" -> asset("www/ontv/setup.html")
             uri.startsWith("/ontv/") -> asset("www/ontv/" + uri.removePrefix("/ontv/"))
             uri == "/tv" -> redirect("/tv/")
@@ -432,6 +433,16 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
             "POST /api/ha/save" -> json(200, ok().put("result", body(s).optJSONObject("picks")?.let { p -> JSONObject().put("ok", HomeAssistant.keepPicks(ctx, p)) }
                 ?: JSONObject().put("ok", false).put("error", "picks")))
             "POST /api/ha/forget" -> { HomeAssistant.disconnect(ctx); HaPhone.stop(); json(200, ok().put("result", JSONObject().put("ok", true))) }
+            // Home settings, Backgrounds: photos from an Immich album behind the clock (Immich.kt)
+            "GET /api/immich" -> json(200, ok().put("immich", Immich.state()))
+            "POST /api/immich/phone" -> json(200, ok().put("result", Immich.Phone.start(App.lanAddress(), Store.port)))
+            // the album list and the choice on the TV itself, once signed in (Home settings, Backgrounds, Change album)
+            "GET /api/immich/albums" -> try { json(200, ok().put("albums", Immich.albums())) } catch (e: Immich.ImmichError) { json(e.status, err(e.message ?: "error")) }
+            "POST /api/immich/album" -> try {
+                val st = Immich.choose(body(s).optString("id")); json(200, ok().put("immich", st))
+            } catch (e: Immich.ImmichError) { json(e.status, err(e.message ?: "error")) }
+            "POST /api/immich/refresh" -> { Immich.refreshSoon(force = true); json(200, ok().put("immich", Immich.state())) }
+            "POST /api/immich/off" -> { Immich.signOut(); Immich.Phone.stop(); HomeActivity.refresh(); json(200, ok().put("immich", Immich.state())) }
             else -> json(404, err("no such endpoint: $m $path"))
         }
     }
@@ -786,6 +797,34 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
             addHeader("Referrer-Policy", "no-referrer")
             addHeader("X-Content-Type-Options", "nosniff")
         }
+    }
+
+    /**
+     * /immich: the phone page that signs this TV in to Immich and picks the album (Immich.Phone).
+     * Open like /ha: every call needs the key from the QR code in Home settings, Backgrounds.
+     */
+    private fun immichPhone(s: IHTTPSession): Response {
+        if (!Immich.Phone.hostOk(s.headers["host"])) return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "Not found")
+        val path = s.uri.removeSuffix("/")
+        val k = s.parameters["k"]?.firstOrNull()
+        if (path == "/immich") {
+            if (!Immich.Phone.live(k)) return newFixedLengthResponse(Status(403), "text/html; charset=utf-8",
+                "<!doctype html><meta name=viewport content='width=device-width'><p style='font:18px sans-serif;padding:24px'>This code has run out. On the TV, open Home settings, Backgrounds and scan the new code.</p>").noStore()
+            return asset("www/ontv/immich.html").noStore().apply { addHeader("Referrer-Policy", "no-referrer"); addHeader("X-Content-Type-Options", "nosniff") }
+        }
+        val b = if (s.method == Method.POST) readBody(s) else JSONObject()
+        if (!Immich.Phone.live(k ?: b.optString("k"))) return json(403, err("This code has run out. Scan the new one on the TV."))
+        return try {
+            when ("${s.method} $path") {
+                "GET /immich/api/state" -> json(200, ok().put("immich", Immich.state()))
+                "POST /immich/api/login" -> { Immich.login(b.optString("email"), b.optString("password")); json(200, ok().put("immich", Immich.state())) }
+                "POST /immich/api/key" -> { Immich.useKey(b.optString("key")); json(200, ok().put("immich", Immich.state())) }
+                "GET /immich/api/albums" -> json(200, ok().put("albums", Immich.albums()))
+                "POST /immich/api/album" -> { val st = Immich.choose(b.optString("id")); HomeActivity.refresh(); json(200, ok().put("immich", st)) }
+                "POST /immich/api/off" -> { Immich.signOut(); HomeActivity.refresh(); json(200, ok().put("immich", Immich.state())) }
+                else -> json(404, err("no such endpoint"))
+            }
+        } catch (e: Immich.ImmichError) { json(e.status, err(e.message ?: "error")) }
     }
 
     // ---------------------------------------------------------------- static files

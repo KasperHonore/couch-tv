@@ -10,14 +10,27 @@ android {
         applicationId = "dev.couchtv.ontv"
         minSdk = 23          // Android 6.0. Wireless debugging pairing needs Android 11+ on the TV.
         targetSdk = 34
-        versionCode = 31
-        versionName = "0.13.18"
+        // Family build (fork KasperHonore/couch-tv): upstream's versionName plus a fourth number of our own,
+        // and versionCode = 100 x upstream's code + that number, so every release here is higher than the last.
+        // Upstream 0.13.18 (31) -> 0.13.18.1 (3101); after merging upstream 0.13.19 (32) -> 0.13.19.1 (3201).
+        versionCode = 3101
+        versionName = "0.13.18.1"
     }
     buildFeatures { buildConfig = true }
     // Test builds: when COUCHTV_KEYSTORE names a keystore (a debug-style key, alias androiddebugkey,
     // password android), release builds are signed with it, so one test build can update the last (#4).
     val fixedKey = System.getenv("COUCHTV_KEYSTORE")?.let { file(it) }?.takeIf { it.isFile }
+    // The family build's own release key (scripts/release-fork.sh): kept outside the repo, never committed.
+    // Every update must be signed with it, or the TV refuses it (Update.kt, same signer).
+    val releaseKey = System.getenv("COUCHTV_RELEASE_KEYSTORE")?.let { file(it) }?.takeIf { it.isFile }
+    val releasePassword = System.getenv("COUCHTV_RELEASE_PASSWORD")
     signingConfigs {
+        if (releaseKey != null && !releasePassword.isNullOrEmpty()) create("family") {
+            storeFile = releaseKey
+            storePassword = releasePassword
+            keyAlias = "couchtv"
+            keyPassword = releasePassword
+        }
         if (fixedKey != null) create("fixed") {
             storeFile = fixedKey
             storePassword = "android"
@@ -30,7 +43,7 @@ android {
             // Not minified: libadb, Conscrypt and BouncyCastle use reflection, and the size saving is small.
             isMinifyEnabled = false
             // Signed with the local debug key so it installs without a keystore. Use your own key to publish.
-            signingConfig = signingConfigs.findByName("fixed") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("family") ?: signingConfigs.findByName("fixed") ?: signingConfigs.getByName("debug")
         }
         // couch-tv-ontv-watch.apk: the release plus the home watch (src/watch/AndroidManifest.xml), for a
         // computer to install (Fire TV). The plain release has no accessibility service, so Play Protect

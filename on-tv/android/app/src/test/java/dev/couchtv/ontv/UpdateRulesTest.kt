@@ -64,7 +64,7 @@ class UpdateRulesTest {
     private fun full(vararg assets: String) = """{"tag_name":"v0.13.9","name":"couch-tv 0.13.9","prerelease":false,"draft":false,"assets":[${assets.joinToString(",")}]}"""
 
     @Test fun installsOnlyAFileFromThisReleaseWithItsChecks() {
-        val good = "https://github.com/Seagey/couch-tv/releases/download/v0.13.9/couch-tv-ontv.apk"
+        val good = "https://github.com/KasperHonore/couch-tv/releases/download/v0.13.9/couch-tv-ontv.apk"
         val f = UpdateRules.read(full(asset("couch-tv-ontv.apk", good)), watch = false)!!
         assertEquals(good, f.url)
         assertEquals(sha, f.digest)
@@ -76,9 +76,9 @@ class UpdateRulesTest {
         // anywhere else, no SHA-256, or no size: nothing to install (the steps instead)
         for (bad in listOf(
             asset("couch-tv-ontv.apk", "https://example.com/couch-tv-ontv.apk"),
-            asset("couch-tv-ontv.apk", "http://github.com/Seagey/couch-tv/releases/download/v0.13.9/couch-tv-ontv.apk"),
+            asset("couch-tv-ontv.apk", "http://github.com/KasperHonore/couch-tv/releases/download/v0.13.9/couch-tv-ontv.apk"),
             asset("couch-tv-ontv.apk", "https://github.com/someone/couch-tv/releases/download/v0.13.9/couch-tv-ontv.apk"),
-            asset("couch-tv-ontv.apk", "https://github.com/Seagey/couch-tv/releases/download/../../x/couch-tv-ontv.apk"),
+            asset("couch-tv-ontv.apk", "https://github.com/KasperHonore/couch-tv/releases/download/../../x/couch-tv-ontv.apk"),
             asset("couch-tv-ontv.apk", good, digest = ""),
             asset("couch-tv-ontv.apk", good, digest = "sha256:1234"),
             asset("couch-tv-ontv.apk", good, size = 0))) {
@@ -125,7 +125,7 @@ class UpdateRulesTest {
         val phone = UpdateRules.steps(watch = false).joinToString(" ")
         assertTrue(phone.contains("Downloader"))
         assertTrue(phone.contains("8180170"))
-        assertTrue(phone.contains("github.com/Seagey/couch-tv/releases/latest/download/couch-tv-ontv.apk"))
+        assertTrue(phone.contains("github.com/KasperHonore/couch-tv/releases/latest/download/couch-tv-ontv.apk"))
         assertTrue(UpdateRules.how(false).contains("cannot install an update by itself"))
         assertTrue(phone.contains("If it says App not installed, the TV is usually short of space"))   // a real TCL, 20 Nov 2026
         assertTrue(UpdateRules.steps(watch = false).size <= 8)   // the page shows 8 steps at most
@@ -169,7 +169,7 @@ class UpdateRulesTest {
 
     // ---------------------------------------------------------------- Matter: one APK, every processor inside
 
-    private val dl = "https://github.com/Seagey/couch-tv/releases/download/v0.14"
+    private val dl = "https://github.com/KasperHonore/couch-tv/releases/download/v0.14"
     private val lookalikes = listOf("couch-tv-ontv-arm64-v8a.apk", "couch-tv-ontv-armeabi-v7a.apk", "couch-tv-ontv.apk.sha256",
         "couch-tv-ontv-watch-arm64-v8a.apk", "couch-tv-ontv.apk.zip", "couch-tv-home.apk", "SHA256SUMS.txt")
 
@@ -217,7 +217,7 @@ class UpdateRulesTest {
         assertEquals("8180170", UpdateRules.CODE)
         val phone = UpdateRules.steps(watch = false).joinToString(" ")
         assertTrue(phone.contains("Type 8180170"))
-        assertTrue(phone.contains("github.com/Seagey/couch-tv/releases/latest/download/couch-tv-ontv.apk"))
+        assertTrue(phone.contains("github.com/KasperHonore/couch-tv/releases/latest/download/couch-tv-ontv.apk"))
         assertTrue(UpdateRules.steps(watch = true).joinToString(" ").contains("couch-tv-ontv-watch.apk"))
     }
 
