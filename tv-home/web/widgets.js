@@ -76,6 +76,8 @@
 
   // icons: Couch TV Studio's icon sets, drawn by icon-sets.js
   var ICACHE = {};
+  // home.dock_classic off (app.js marks the page dock-new): the All apps tile is drawn as four squares
+  function dockNew() { try { return document.documentElement.classList.contains("dock-new"); } catch (e) { return false; } }
   function ic(name, size, colour, style) {
     var T = window.TVIcons;
     style = style || CTX.icons || "line";
@@ -1813,7 +1815,7 @@
     root.style.padding = "20px";
     var row = E("div", "cw-row cw-center", "height:100%", shown.map(function (p, i) { var n = appNode(p, a, env); if (i) n.style.marginLeft = px(gap); return n; }));
     if (over) { var plus = moreApps(list.length - shown.length, a, env); plus.style.marginLeft = px(gap); row.appendChild(plus); }
-    if (more) row.appendChild(stop(E("div", "cw-app cw-more", "width:" + px(a) + ";height:" + px(a) + ";border-radius:" + px(a * 0.24) + ";margin-left:" + px(gap), [ic("more", a * 0.4, "#fff")]), "more", "", "All apps"));
+    if (more) row.appendChild(stop(E("div", "cw-app cw-more", "width:" + px(a) + ";height:" + px(a) + ";border-radius:" + px(a * 0.24) + ";margin-left:" + px(gap), [ic(dockNew() ? "apps" : "more", a * 0.4, "#fff")]), "more", "", "All apps"));
     add(root, row);
   };
   R.appgrid = function (root, o, b, env) {

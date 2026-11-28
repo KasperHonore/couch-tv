@@ -144,18 +144,22 @@
     paint();
   }
   function pinHTML() {
-    var dots = "", n = Math.max(4, pin.digits.length);
-    for (var i = 0; i < n; i++) dots += '<i class="' + (i < pin.digits.length ? "on" : "") + '"></i>';
     var wait = waitLeft();
-    return '<div class="kpin' + (pin.shake ? " shake" : "") + '" role="dialog" aria-modal="true"><div class="kpin-card">' +
-      '<i class="kpin-lock">' + LOCK + "</i><h2>" + esc(t("kids_pin_title")) + "</h2><p>" + esc(t("kids_pin_sub")) + "</p>" +
-      '<div class="kdots" aria-label="' + esc(t("kids_pin_typed", { n: pin.digits.length })) + '">' + dots + "</div>" +
+    return padHTML(pin, t("kids_pin_title"), t("kids_pin_sub"), wait ? t("kids_pin_wait", { n: wait }) : pin.msg || "", t("kids_pin_hint"), 4);
+  }
+  // the number pad itself (the parent PIN here, and NumberPad below): typed digits show only as dots
+  function padHTML(p, title, sub, msg, hint, len) {
+    var dots = "", n = Math.max(len, p.digits.length);
+    for (var i = 0; i < n; i++) dots += '<i class="' + (i < p.digits.length ? "on" : "") + '"></i>';
+    return '<div class="kpin' + (p.shake ? " shake" : "") + '" role="dialog" aria-modal="true"><div class="kpin-card">' +
+      '<i class="kpin-lock">' + LOCK + "</i><h2>" + esc(title) + "</h2><p>" + esc(sub) + "</p>" +
+      '<div class="kdots" aria-label="' + esc(t("kids_pin_typed", { n: p.digits.length })) + '">' + dots + "</div>" +
       '<div class="kpad">' + PAD.map(function (k, i) {
         var face = k === "del" ? DEL : k === "ok" ? OK : k;
-        return '<div class="kkey' + (k === "del" || k === "ok" ? " ktool" : "") + (i === pin.i ? " focus" : "") + '" data-pin="' + i + '">' + face + "</div>";
+        return '<div class="kkey' + (k === "del" || k === "ok" ? " ktool" : "") + (i === p.i ? " focus" : "") + '" data-pin="' + i + '">' + face + "</div>";
       }).join("") + "</div>" +
-      '<p class="kpin-msg">' + esc(wait ? t("kids_pin_wait", { n: wait }) : pin.msg || "") + "</p>" +
-      '<p class="kpin-hint">' + esc(t("kids_pin_hint")) + "</p></div></div>";
+      '<p class="kpin-msg">' + esc(msg) + "</p>" +
+      '<p class="kpin-hint">' + esc(hint) + "</p></div></div>";
   }
   function paint() {
     if (!root) return;
@@ -329,6 +333,79 @@
     document.documentElement.classList.remove("kids-on");
     if (root) root.innerHTML = "";
   }
+
+  // ---------------- NumberPad: the same pad for another PIN (a Plex Home user's, Home settings, Plex) ----------------
+  // app.js opens it over Home settings and hands it every key while it is open (NumberPad.isOpen). The digits stay
+  // here until done(code) gets them, once, when the length is reached or OK is pressed; then they are cleared.
+  // wrong(msg) clears them and shakes; busy(msg) waits for the answer; close() takes it away.
+  var np = null, npRoot = null;
+  function npDraw() {
+    if (!npRoot) {
+      npRoot = document.createElement("div");
+      npRoot.className = "numpad";
+      npRoot.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:60";
+      document.body.appendChild(npRoot);
+      npRoot.addEventListener("click", npClick);
+    }
+    if (!np) { npRoot.innerHTML = ""; npRoot.style.display = "none"; return; }
+    npRoot.style.display = "";
+    npRoot.innerHTML = padHTML(np, np.title, np.sub, np.msg, np.hint, np.len);
+  }
+  function npSend() {
+    if (!np || np.busy || !np.digits.length) return;
+    var code = np.digits.join("");
+    np.digits = []; np.busy = true; np.msg = np.wait || ""; np.shake = false;
+    npDraw();
+    np.done(code);
+    code = null;
+  }
+  function npTyped(d) {
+    if (!np || np.busy || np.digits.length >= np.len) return;
+    np.digits.push(d); np.msg = ""; np.shake = false;
+    if (np.digits.length >= np.len) { npSend(); return; }
+    npDraw();
+  }
+  function npPress() {
+    var k = PAD[np.i];
+    if (k === "del") { if (!np.busy) { np.digits.pop(); np.msg = ""; npDraw(); } }
+    else if (k === "ok") npSend();
+    else npTyped(k);
+  }
+  function npCancel() { var c = np && np.cancel; np = null; npDraw(); if (c) c(); }
+  function npClick(e) {
+    for (var el = e.target; el && el !== npRoot; el = el.parentNode) {
+      if (el.hasAttribute && el.hasAttribute("data-pin")) { np.i = +el.getAttribute("data-pin"); npPress(); break; }
+    }
+    e.preventDefault(); e.stopPropagation();
+  }
+  window.NumberPad = {
+    // o: {title, sub, hint, len (4), wait (the line while the answer comes), done(code), cancel()}
+    open: function (o) {
+      np = { digits: [], i: 0, msg: "", shake: false, busy: false, title: o.title || "", sub: o.sub || "", hint: o.hint || "",
+        wait: o.wait || "", len: o.len || 4, done: o.done, cancel: o.cancel };
+      npDraw();
+    },
+    isOpen: function () { return !!np; },
+    wrong: function (msg) { if (!np) return; np.digits = []; np.busy = false; np.msg = msg || ""; np.shake = true; npDraw(); },
+    close: function () { np = null; npDraw(); },
+    // every key is the pad's while it is open; true: keep it from Android
+    key: function (e) {
+      if (!np || !X) return false;
+      if (e.type !== "keydown" || (e.repeat && X.isOk(e))) return true;
+      var arrow = X.arrowOf(e), d = digitOf(e);
+      if (arrow) {
+        var r = Math.floor(np.i / 3), c = np.i % 3;
+        r = Math.max(0, Math.min(3, r + arrow[1])); c = Math.max(0, Math.min(2, c + arrow[0]));
+        np.i = r * 3 + c;
+        npDraw();
+      }
+      else if (X.isOk(e)) npPress();
+      else if (d !== null) npTyped(d);
+      else if (X.isBack(e) || X.isSettings(e)) npCancel();
+      else if (e.key === "Backspace" || e.keyCode === 67) { if (!np.busy) { np.digits.pop(); npDraw(); } }
+      return true;
+    }
+  };
 
   window.KidsMode = {
     pinHash: pinHash,

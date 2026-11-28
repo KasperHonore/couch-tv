@@ -41,7 +41,7 @@ const context = {
   renderPeople() {}, addCards() {}, kidsOn: () => false, npVisible: () => false, gridKey: (a) => 'app:' + a.package,
   whoIndex: () => 0, peopleCount: () => 1,
   scrollCalls: 0, scrollShelf() { context.scrollCalls++; },
-  KEEP_MAX: 10, KW_ON: true, NIGHT: false, SPOTIFY: {}, CARDS: [], SHELF_FOLLOW: true, lift: null, touched: true,
+  KEEP_MAX: 10, KW_ON: true, NIGHT: false, SPOTIFY: {}, CARDS: [], SHELF_FOLLOW: true, lift: null, touched: true, ON_TV: false, NOBODY: false,
   PEOPLE: [{ id: 'p1', name: 'Person 1' }], who: 'p1',
   data: { shows: [], showsBy: { p1: [] }, videosBy: { p1: [] }, apps: [] },
   zone: 'grid', s: 0, g: 0, shelfEls: [], gridItems: [],
@@ -193,18 +193,20 @@ assert.strictEqual(context.followPkg, null);
 assert(/SHELF_FOLLOW = typeof ST\.shelf_follows_app === "boolean" \? ST\.shelf_follows_app : HOME\.shelf_follows_app === true/.test(source), 'Home settings win over config, default off');
 assert(/key: "keep-watching"[\s\S]{0,900}key: "shelf-follows-app", label: t\("shelf_follow"\), sub: t\("shelf_follow_sub"\)/.test(source), 'the Home settings row sits next to Show Keep watching');
 assert(/saveFocusSoon\(\);\n\s*followSync\(\);/.test(source), 'paintFocus syncs the row with the tile on every press');
-assert(/data\.videosBy\[p\.id\] = \(j\.videos \|\| \[\]\)/.test(source), '/api/continue videos are stored per person');
+assert(/data\.videosBy\[me\] = notDismissed\(j && j\.videos\)/.test(source), '/api/continue videos are stored for the person they are for');
 assert(/if \(data\.videosBy\[p\.id\]\) data\.videosBy\[p\.id\] = data\.videosBy\[p\.id\]\.filter\(keepIt\);/.test(source), 'removing a card by hand takes a video out too');
-assert(/JSON\.stringify\(\{ showsBy: data\.showsBy, videosBy: data\.videosBy,/.test(source), 'the saved copy keeps the videos');
+assert(/vids\[who\] = data\.videosBy\[who\] \|\| \[\][\s\S]{0,200}JSON\.stringify\(\{ who: who, showsBy: mine, videosBy: vids,/.test(source), 'the saved copy keeps the videos (the person watching only)');
 assert(/if \(arg\("follow"\)\) cfg\.home\.shelf_follows_app/.test(mock), 'mock.js has the follow preset');
 assert(/videos: videos/.test(mock), 'mock.js sends videos with /api/continue');
 
-// all 16 languages have the strings, and every recently_on keeps its {app}
+// every language block has the strings (es-MX too), and every recently_on keeps its {app}
+const LANGS = (i18n.match(/\n\s+S(?:\.\w+|\["[\w-]+"\]) = \{/g) || []).length;
+assert(LANGS >= 18, 'i18n.js has its language blocks (' + LANGS + ')');
 ['shelf_follow', 'shelf_follow_sub', 'recently_on', 'video_card'].forEach(function (k) {
   const count = (i18n.match(new RegExp('\\b' + k + ':', 'g')) || []).length;
-  assert.strictEqual(count, 16, `${k} must exist in all 16 languages (found ${count})`);
+  assert.strictEqual(count, LANGS, `${k} must exist in all ${LANGS} languages (found ${count})`);
 });
 const ro = i18n.match(/recently_on: "[^"]*"/g) || [];
-assert.strictEqual(ro.length, 16, 'recently_on in 16 languages');
+assert.strictEqual(ro.length, LANGS, 'recently_on in every language');
 ro.forEach(function (l) { assert(l.includes('{app}'), 'recently_on keeps {app}: ' + l); });
 console.log('Keep watching follows the app tests passed.');

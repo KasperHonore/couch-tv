@@ -38,6 +38,19 @@
 //   kwstyle=poster      home.keep_watching_style: the Night row as Classic poster tiles
 //   music=1             Now playing: a pretend song in Spotify (music=paused: paused; music=noart: no cover)
 //   newapp=1            an app turns up that this TV has not seen before (the New dot)
+//   dockclassic=0|1     home.dock_classic: 0 the new dock (Back cancels a move, All apps, no auto-pin), 1 the old one
+//   plex=1              with ontv=1: Person 1's Plex is linked (as "Sam"): their Keep watching starts with two
+//                       Plex cards (a film half watched, a next episode not started), then their other apps.
+//                       plex=relink: Person 1's Plex sign-in ended; plex=offline: the server is not answering
+//                       (the last list, marked). Home settings, More, Plex links and unlinks; a link code turns
+//                       linked once a test sets window.__plexLink = "linked" (or "expired"). Use a Plex Home user
+//                       lists Person 1's Plex Home (Sam the admin, Teen with no PIN, Kid with the PIN 4071)
+//   immich=1            with ontv=1: an Immich album of four pretend photos behind the clock, with what Immich
+//                       knows about each (place, date, camera; some parts missing on purpose). The pictures come
+//                       from http://tvos.invalid/immich/<id>, which only the on-TV app answers: here they do not
+//                       come, so the home falls back to the built-in scenes (the tests answer them themselves)
+//   immich=pairs        the same with seven photos, five of them narrow (two photos side by side)
+//   immichguest=1       with ontv=1: opened for a guest, so config.js has no album while the app has one
 //   down                the bridge is not answering      offline=1   the saved copy, no bridge at all
 //   reset=1             forget everything this preview saved (orders, people, the look, Home settings)
 //   ha=1                smart home: a pretend Home Assistant with two rooms and three scenes
@@ -192,6 +205,43 @@
   if (arg("follow")) cfg.home.shelf_follows_app = arg("follow") !== "off";   // home.shelf_follows_app
   if (arg("inputtile")) cfg.home.input_tile = arg("inputtile") !== "off";   // home.input_tile (#154)
   if (arg("ontv")) cfg.mode = "on-tv";   // ?ontv=1: served by the on-TV app (no computer behind it)
+  if (arg("dockclassic")) cfg.home.dock_classic = arg("dockclassic") !== "0";   // home.dock_classic: 1 the old dock, 0 the new one
+  // ?immich=1: COUCH_CONFIG.immich as the on-TV app's Immich.forPage() writes it (contract C4)
+  var IMG = { hidden: [] };
+  IMG.photos = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222",
+    "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"];
+  IMG.meta = {
+    "11111111-1111-4111-8111-111111111111": { city: "Copenhagen", country: "Denmark", date: "2023-07-14T16:32:10.000Z", tz: "Europe/Copenhagen",
+      w: 4032, h: 3024, orientation: "1", make: "Apple", model: "iPhone 14 Pro", lens: "iPhone 14 Pro back triple camera 6.86mm f/1.78", album: "Summer" },
+    // a portrait turned by its EXIF orientation 6: the app sends the size as shown
+    "22222222-2222-4222-8222-222222222222": { country: "Italy", w: 3024, h: 4032, orientation: "6", make: "Canon", model: "Canon EOS R6" },
+    "44444444-4444-4444-8444-444444444444": { date: "2021-12-24T19:05:00.000Z" }
+  };
+  // ?immich=pairs: seven photos for two photos side by side: five narrow ones (one turned by orientation 6, one by
+  // 8, a square one), one wide one, one Immich gave no size for. Five narrow: two pairs and one left alone.
+  if (arg("immich") === "pairs") {
+    IMG.photos = ["aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002", "aaaaaaaa-0000-4000-8000-000000000003",
+      "aaaaaaaa-0000-4000-8000-000000000004", "aaaaaaaa-0000-4000-8000-000000000005", "bbbbbbbb-0000-4000-8000-000000000006",
+      "cccccccc-0000-4000-8000-000000000007"];
+    IMG.meta = {
+      "aaaaaaaa-0000-4000-8000-000000000001": { city: "Copenhagen", country: "Denmark", date: "2023-07-14T16:32:10.000Z", tz: "Europe/Copenhagen",
+        w: 3024, h: 4032, orientation: "6", make: "Apple", model: "iPhone 14 Pro", album: "Summer" },
+      "aaaaaaaa-0000-4000-8000-000000000002": { country: "Italy", date: "2022-05-02T10:00:00.000Z", w: 3000, h: 4000, orientation: "1", make: "Canon", model: "Canon EOS R6" },
+      "aaaaaaaa-0000-4000-8000-000000000003": { city: "Aarhus", country: "Denmark", w: 2000, h: 2000 },
+      "aaaaaaaa-0000-4000-8000-000000000004": { date: "2021-12-24T19:05:00.000Z", w: 3000, h: 4000, orientation: "8" },
+      "aaaaaaaa-0000-4000-8000-000000000005": { city: "Oslo", country: "Norway", w: 1080, h: 1350 },
+      "bbbbbbbb-0000-4000-8000-000000000006": { city: "Berlin", country: "Germany", w: 4000, h: 2250, orientation: "1" }
+    };
+  }
+  IMG.sig = function () { var v = IMG.photos.filter(function (id) { return IMG.hidden.indexOf(id) < 0; }); return "sig-" + v.length + "-" + IMG.hidden.join(""); };
+  if (arg("immich") && arg("ontv")) cfg.immich = { album: "Summer", photos: IMG.photos.slice(), sig: IMG.sig(), meta: IMG.meta };
+  // ?immichguest=1 (with ontv=1): the page was opened while a guest (Guest, the first person) was on the couch, so
+  // config.js has no album (Immich.forPage leaves it out for a guest) while the app itself has one (/api/immich)
+  if (arg("immichguest") && arg("ontv")) {
+    cfg.people = [{ id: "guest", name: "Guest", guest: true }, { id: "person2", name: "Person 2" }];
+    IMG.server = true;
+  }
+  window.__mockImmich = IMG;
   window.COUCH_CONFIG = cfg;
 
   // ---------- the launcher's updater (Updater.kt), for ?update= ----------
@@ -527,6 +577,23 @@
     { id: "m4", title: "Fisk", season: 3, episode: 1, app: app("abc-iview", "ABC iview", "au.net.abc.iview"), backdrop: jw("backdrop/301043232/s1440/fisk"), progress: 0.55 },
     { id: "m5", title: "Slow Horses", season: 4, episode: 3, app: app("apple-tv", "Apple TV", "com.apple.atve.androidtv.appletv"), backdrop: jw("backdrop/272750278/s1440/slow-horses"), progress: 0.3 }
   ];
+  // ?plex=1 with ?ontv=1: the on-TV app's own Plex list for Person 1 (contract C2), pictures through
+  // http://tvos.invalid/plex/<id> as the app serves them (here they do not come: the card shows its title)
+  var PLEX_CAP = { native_launch: true, item_deeplink: false, verified_handoff: false };
+  var plexApp = app("plex", "Plex", "com.plexapp.android");
+  var plexItems = [
+    { id: "plex:abc123:101", source: "plex", plex_user: "Sam", kind: "continue", media_type: "movie", title: "Paddington 2", year: 2017,
+      progress: 0.42, remaining_ms: 3720000, duration_ms: 6240000, app: plexApp, poster: "http://tvos.invalid/plex/p101", backdrop: "http://tvos.invalid/plex/b101", capability: PLEX_CAP },
+    { id: "plex:abc123:202", source: "plex", plex_user: "Sam", kind: "next", media_type: "episode", title: "Bluey", season: 3, episode: 12, episode_title: "Dad Baby",
+      progress: null, remaining_ms: null, duration_ms: 420000, app: plexApp, poster: null, backdrop: null, capability: PLEX_CAP }
+  ];
+  var PLEX = null;
+  function plexMock() {
+    if (PLEX || !arg("plex") || !arg("ontv")) return PLEX;
+    var st = arg("plex") === "relink" ? "relink" : arg("plex") === "offline" ? "offline" : "ok";
+    PLEX = { person1: { linked: true, user: "Sam", server: "Home server", status: st }, person2: { linked: false, user: null, server: null, status: "none" } };
+    return PLEX;
+  }
   var screens = [{ id: "desktop", name: "Desktop", kind: "moonlight", ready: true, note: "" }];
   var people = function () {
     return store.get("api.people") || cfg.people || [{ id: "person1", name: "Person 1" }, { id: "person2", name: "Person 2" }];
@@ -596,6 +663,16 @@
           else if (apPath === "/api/airplay/volume") { AP.speakers.forEach(function (x) { if (body && x.name === body.name) x.volume = Math.max(0, Math.min(100, body.value | 0)); }); }
           return resolve({ ok: true, result: { ok: true }, airplay: JSON.parse(JSON.stringify(AP)) });
         }
+        // Immich (?immich=1): its state, and Hide from this TV (a list here only)
+        if (path.indexOf("/api/immich/hide") === 0) {
+          if (body && body.id && IMG.hidden.indexOf(body.id) < 0) IMG.hidden.push(body.id);
+          return resolve({ ok: true });
+        }
+        if (path.indexOf("/api/immich") === 0 && method === "GET" && path.split("?")[0] === "/api/immich") {
+          if (!cfg.immich && !IMG.server) return resolve({ ok: true, immich: { signed_in: false, album: null, count: 0, sig: "" } });
+          var vis = IMG.photos.filter(function (id) { return IMG.hidden.indexOf(id) < 0; });
+          return resolve({ ok: true, immich: { signed_in: true, user: "Sam", server: "https://photos.example", album: { id: "a1", name: "Summer" }, count: vis.length, hidden: IMG.hidden.length, sig: IMG.sig() } });
+        }
         if (path.indexOf("/api/music") === 0) return resolve({ ok: true, music: arg("music") ? mockSong() : null });
         if (path.indexOf("/api/custom-cards") === 0) return resolve({ ok: true, cards: arg("cards") ? [
           { title: "Solar today", subtitle: "Roof panels", value: "18.4 kWh", app: "com.google.android.youtube.tv" },
@@ -609,6 +686,44 @@
           return resolve({ ok: true, key: k });
         }
         if (path.indexOf("/api/continue/open") === 0) return resolve({ ok: true, note: "" });
+        // the on-TV app's Plex link per person (contract C3)
+        if (path.indexOf("/api/plex") === 0 && plexMock()) {
+          var pp = path.split("?")[0], pw = (body && body.who) || decodeURIComponent((path.match(/[?&]who=([^&]+)/) || [])[1] || "");
+          if (pp === "/api/plex/link" && method === "POST") {
+            window.__plexLink = "waiting"; window.__plexLinkWho = pw;
+            return resolve({ ok: true, code: "K7QX", url: "https://plex.tv/link", expires_s: 900,
+              qr_svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="2" height="2"/><rect x="2" y="2" width="2" height="2"/></svg>' });
+          }
+          if (pp === "/api/plex/link") {
+            var ls = window.__plexLink || "waiting";
+            if (ls === "linked" && PLEX[pw] && !PLEX[pw].linked) PLEX[pw] = { linked: true, user: "Alex", server: "Home server", status: "ok" };
+            if (ls === "linked" && PLEX[pw]) PLEX[pw].status = "ok";
+            return resolve({ ok: true, state: ls });
+          }
+          if (pp === "/api/plex/unlink") { PLEX[pw] = { linked: false, user: null, server: null, status: "none" }; return resolve({ ok: true }); }
+          // Plex Home: Person 1's Plex Home has Sam (the admin, Person 1 themself), Teen (no PIN) and Kid (PIN 4071)
+          var HOME_USERS = [{ id: 11, title: "Sam", admin: true, protected: true, managed: false, linked_to: "person1" },
+            { id: 22, title: "Teen", admin: false, protected: false, managed: true }, { id: 33, title: "Kid", admin: false, protected: true, managed: true }];
+          var plexNo = function (key) { var e = new Error(key); e.reply = { ok: false, error: key }; return reject(e); };
+          if (pp === "/api/plex/home") {
+            var hf = decodeURIComponent((path.match(/[?&]from=([^&]+)/) || [])[1] || "");
+            if (!PLEX[hf] || !PLEX[hf].linked) return plexNo("from_none");
+            return resolve({ ok: true, from: hf, users: HOME_USERS.map(function (u) {
+              var o = Object.assign({}, u);
+              Object.keys(PLEX).forEach(function (k) { if (PLEX[k].home_user_id === u.id) o.linked_to = k; });
+              return o;
+            }) });
+          }
+          if (pp === "/api/plex/home/use") {
+            var hu = HOME_USERS.filter(function (u) { return u.id === (body && body.user_id); })[0];
+            if (!hu) return plexNo("no_user");
+            if (hu.protected && !(body && body.pin)) return plexNo("pin_required");
+            if (hu.protected && body.pin !== "4071") return plexNo("pin");
+            PLEX[pw] = { linked: true, user: hu.title, server: "Home server", status: "ok", home: true, via: body.from, home_user_id: hu.id };
+            return resolve({ ok: true, who: pw, user: hu.title, server: "Home server", profiles: JSON.parse(JSON.stringify(PLEX)) });
+          }
+          return resolve({ ok: true, profiles: JSON.parse(JSON.stringify(PLEX)) });
+        }
         if (path.indexOf("/api/continue") === 0) {
           var w = (path.match(/who=([^&]+)/) || [])[1];
           var ids = people().map(function (p) { return p.id; }), at = ids.indexOf(w), count = Math.max(1, ids.length);
@@ -626,6 +741,14 @@
             // a live stream carries live: true (the Loop look's card says "YouTube · Live")
             { id: "v3", title: "Harbour webcam", kind: "video", live: true, app: app("youtube", "YouTube", "com.google.android.youtube.tv"), poster: null, backdrop: null, progress: null }
           ];
+          // ?plex=1: Person 1's Plex cards first (none while their sign-in has ended), then their other apps
+          var pm = plexMock(), pwho = w ? decodeURIComponent(w) : "";
+          if (pm && pm[pwho] && pm[pwho].linked && pm[pwho].status !== "relink" && !empty) {
+            mine = plexItems.map(function (x) { return Object.assign({}, x, { plex_user: pm[pwho].user || x.plex_user }); })
+              .concat(mine.map(function (x) { return Object.assign({ source: "bridge" }, x); }));
+          }
+          // the on-TV app says whose list it is and its profile count (contract C1)
+          if (cfg.mode === "on-tv") return resolve({ ok: true, items: mine, videos: videos, who: w ? decodeURIComponent(w) : null, gen: store.get("api.gen") || 0 });
           return resolve({ ok: true, items: mine, videos: videos });
         }
         if (path.indexOf("/api/people") === 0) {
@@ -641,14 +764,19 @@
           return resolve({ ok: true, people: people() });
         }
         if (path.indexOf("/api/app-order") === 0) {
-          if (method === "POST") store.set("api.order", { order: body.order, line: body.line });
-          var o = store.get("api.order");
+          // the on-TV app keeps one dock per person ("who", contract C5); a bridge one per TV
+          var ow = method === "POST" ? body && body.who : (path.match(/[?&]who=([^&]+)/) || [])[1];
+          if (cfg.mode === "on-tv" && !ow) ow = store.get("api.who") || "";
+          var okey = cfg.mode === "on-tv" && ow ? "api.order." + decodeURIComponent(ow) : "api.order";
+          if (method === "POST") store.set(okey, { order: body.order, line: body.line });
+          var o = store.get(okey) || (okey !== "api.order" ? store.get("api.order") : null);
           if (!o) return resolve({ ok: true, saved: false, line: 10, apps: [], dock_max: 10 });
           return resolve({ ok: true, saved: true, line: o.line, dock_max: 10,
             apps: o.order.map(function (p) { return { package: p, name: p }; }) });
         }
         if (path.indexOf("/api/who") === 0) {
-          if (method === "POST") store.set("api.who", body.who);
+          if (method === "POST") { if (body.who !== store.get("api.who")) store.set("api.gen", (store.get("api.gen") || 0) + 1); store.set("api.who", body.who); }
+          if (cfg.mode === "on-tv") return resolve({ ok: true, who: store.get("api.who") || (KIDS ? "ruby" : null), gen: store.get("api.gen") || 0 });
           return resolve({ ok: true, who: store.get("api.who") || (KIDS ? "ruby" : null) });
         }
         if (path.indexOf("/api/kids") === 0) {

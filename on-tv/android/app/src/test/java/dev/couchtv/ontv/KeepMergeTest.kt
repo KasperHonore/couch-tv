@@ -62,4 +62,38 @@ class KeepMergeTest {
         val history = listOf(mine("c", "a", 30), mine("b", "a", 20), mine("a", "a", 10))
         assertEquals(history, KeepMerge.merge(history, emptyList<KeepMerge.Card<String>>(), 10))
     }
+
+    private fun plex(show: String) = KeepMerge.Card(show, KeepMerge.PLEX_PKG, 0, false, "plex $show")
+
+    @Test fun withoutAProviderTheShelfIsAsBefore() {
+        val rest = listOf(mine("ozark", "com.netflix.ninja", 3), mine("bluey", KeepMerge.PLEX_PKG, 2))
+        assertEquals(rest, KeepMerge.withProvider(emptyList(), rest, KeepMerge.PLEX_PKG, 10))
+    }
+
+    @Test fun providerFirstThenTheirOwnHistoryWithoutThePlexApp() {
+        // D11: Plex's own list first in Plex's order, then Netflix and the rest, never a history card for Plex itself
+        val rest = listOf(mine("ozark", "com.netflix.ninja", 9), mine("bluey", KeepMerge.PLEX_PKG, 8),
+            mine("severance", "com.apple.atve.androidtv.appletv", 7), mine("dune", "com.netflix.ninja", 6))
+        val out = KeepMerge.withProvider(listOf(plex("the bear"), plex("dune")), rest, KeepMerge.PLEX_PKG, 10)
+        assertEquals(listOf("plex the bear", "plex dune", "history ozark 9", "history severance 7"), out.map { it.item })
+    }
+
+    @Test fun aFullRowKeepsPlacesForHistory() {
+        // the home shows 10: Plex may not push every Netflix card out (D11)
+        val out = KeepMerge.withProvider((1..12).map { plex("p$it") }, (1..12).map { mine("h$it", "com.netflix.ninja", it.toLong()) }, KeepMerge.PLEX_PKG, 10)
+        assertEquals(10, out.size)
+        assertEquals("plex p7", out[6].item)
+        assertEquals("history h1 1", out[7].item)
+    }
+
+    @Test fun plexTakesTheWholeRowWhenThereIsNoHistory() {
+        val out = KeepMerge.withProvider((1..12).map { plex("p$it") }, emptyList(), KeepMerge.PLEX_PKG, 10)
+        assertEquals(10, out.size)
+        assertEquals("plex p10", out[9].item)
+    }
+
+    @Test fun littleHistoryLeavesTheRestToPlex() {
+        val out = KeepMerge.withProvider((1..12).map { plex("p$it") }, listOf(mine("ozark", "com.netflix.ninja", 5)), KeepMerge.PLEX_PKG, 10)
+        assertEquals(listOf("plex p1", "plex p2", "plex p3", "plex p4", "plex p5", "plex p6", "plex p7", "plex p8", "plex p9", "history ozark 5"), out.map { it.item })
+    }
 }

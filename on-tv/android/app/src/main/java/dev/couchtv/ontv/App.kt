@@ -29,6 +29,9 @@ class App : Application() {
         // TLS 1.3 for wireless debugging on every Android version (the ADB library asks for it).
         runCatching { Security.insertProviderAt(org.conscrypt.Conscrypt.newProvider(), 1) }
         Store.init(this); Adb.init(this); Tv.init(this)
+        // household.json from the older settings, the first time this version runs (Household.kt); off the main
+        // thread, as Immich's first run may open the key store. A failure leaves the older files as they were.
+        Thread { runCatching { Store.household.load() }.onFailure { Log.w("couchtv", "household: ${it.message}") } }.start()
         // Matter: the resolver with the IPv6 fallback and the Thread route check (before the first Matter call)
         runCatching { dev.couchtv.ontv.matter.DiscoveryChipResolver.install(this) }.onFailure { Log.w("couchtv", "matter discovery: ${it.message}") }
         // Matter devices added before: start the controller and their live state (no library load if none)

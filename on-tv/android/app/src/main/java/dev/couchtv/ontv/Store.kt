@@ -37,6 +37,24 @@ object Store {
         tmp.renameTo(File(dir, name))
     }
 
+    @Synchronized fun deleteJson(name: String) { File(dir, name).delete() }
+
+    /**
+     * The household and its people (data/household.json, Household.kt), made from the older settings the first
+     * time it is read. The people pref, the who pref and app-order.json stay as they were and keep being written.
+     */
+    val household: HouseholdStore by lazy {
+        HouseholdStore(object : HouseholdStore.Env {
+            override fun str(k: String) = Store.str(k)
+            override fun putStr(k: String, v: String?) = Store.putStr(k, v)
+            override fun readJson(name: String) = Store.readJson(name)
+            override fun writeJson(name: String, v: Any) = Store.writeJson(name, v)
+            override fun deleteJson(name: String) = Store.deleteJson(name)
+            override fun immich() = Immich.instance() to Immich.albumId()
+            override fun tvName() = Store.tvName()
+        })
+    }
+
     /**
      * One change to the TV home's own Home settings (home-settings.json, the page's ST), read, changed
      * and written under one lock, so a phone adding a photo and a phone changing the town at the same
@@ -68,8 +86,9 @@ object Store {
         ?: java.util.Locale.getDefault().takeIf { it.language != "en" }?.country?.takeIf { Regex("[A-Z]{2}").matches(it) }
         ?: "AU"
 
-    /** The public config the TV home and the phone remote read (same shape as the computer bridge). */
-    fun publicConfig(): JSONObject = JSONObject()
+    /** The public config the TV home and the phone remote read (same shape as the computer bridge).
+     *  [immich] false leaves the Immich photo list out (/tv/config.js asked without the home's cookie or a paired phone). */
+    fun publicConfig(immich: Boolean = true): JSONObject = JSONObject()
         .put("people", Kids.attach(people()))   // a kids profile carries its shelf and its PIN's hash, never the PIN
         .put("weather", weather() ?: JSONObject.NULL)
         .put("tvs", JSONArray().put(JSONObject().put("id", TV_ID).put("name", tvName()).also {
@@ -80,8 +99,12 @@ object Store {
         }))
         .put("default_tv", TV_ID)
         .put("mode", "on-tv")
+        // what the person on the couch gets from household.json (Effective.kt): looks, whether a guest, whether a
+        // personal shelf. No address or credential name. The page may ignore it; nothing else reads it yet.
+        .also { c -> runCatching { c.put("effective", Effective.forPage(household.effective(Now.who))) } }
         // Home settings, Backgrounds: an Immich album's photo ids, only while one is chosen (Immich.kt)
-        .also { c -> Immich.forPage()?.let { c.put("immich", it) } }
+        // (null for a guest profile, who gets the built-in scenes; no key or address, only ids and a little about each photo)
+        .also { c -> if (immich) Immich.forPage()?.let { c.put("immich", it) } }
         // HDMI ports pinned as dock tiles, in the TV home's home.inputs shape (docs/CONFIG.md).
         // Left out when none are set, so the home is exactly as before.
         .also { c -> inputs().takeIf { it.length() > 0 }?.let { c.put("home", JSONObject().put("inputs", it)) } }

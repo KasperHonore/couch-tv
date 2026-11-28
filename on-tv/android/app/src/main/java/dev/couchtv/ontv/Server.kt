@@ -44,8 +44,10 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
             uri == "/setup" || uri == "/setup/" -> asset("www/ontv/setup.html")
             uri.startsWith("/ontv/") -> asset("www/ontv/" + uri.removePrefix("/ontv/"))
             uri == "/tv" -> redirect("/tv/")
+            // Open, as the home page reads it before anything else; the Immich photo list and what is known about each
+            // photo only for the home itself (its cookie) or a paired phone, never for anyone else on the network
             uri == "/tv/config.js" -> newFixedLengthResponse(Response.Status.OK, "application/javascript",
-                "window.COUCH_CONFIG = " + Store.publicConfig() + ";\n").noCache()
+                "window.COUCH_CONFIG = " + Store.publicConfig(immich = authed(s)) + ";\n").noCache()
             // the home page's files: a 304 when the WebView already has this version's copy (StaticTag)
             uri.startsWith("/tv/") && StaticTag.unchanged(s.headers["if-none-match"], tvTag) ->
                 newFixedLengthResponse(Response.Status.NOT_MODIFIED, null, "").apply { addHeader("ETag", tvTag) }.noCache()
@@ -224,11 +226,24 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
                 json(200, ok().put("scene", sc).put("listening", Say.listening()))   // listening false: Couch TV is not on screen now
             }
             "GET /api/recs" -> json(200, ok().put("updated", Now.iso()).put("continue", Now.continueItems(q("who"))).put("picks", JSONArray()))
-            "GET /api/continue" -> json(200, ok().put("items", Now.continueItems(q("who"))))
+            // who and gen (contract C1): the home drops an answer made for the person before a switch
+            "GET /api/continue" -> {
+                val sess = Now.session()
+                val who = q("who")?.ifEmpty { null } ?: sess.who
+                val out = ok().put("items", Now.continueItems(who)).put("who", who ?: JSONObject.NULL).put("gen", sess.gen)
+                // Plex could not be reached: its cards are the last list read (Plex.kt)
+                if (who != null && runCatching { Plex.stale(who) }.getOrDefault(false)) out.put("stale", true)
+                json(200, out)
+            }
             "GET /api/music" -> json(200, ok().put("music", Music.now() ?: JSONObject.NULL))
             "POST /api/continue/open" -> {
                 val b = body(s)
                 val id = b.optString("id").ifEmpty { throw ApiError(400, "id is required") }
+                // a Plex card: the Plex app opens, as whoever is signed in to it (Plex.kt; no deep link yet, never verified)
+                if (id.startsWith(Plex.ID_PREFIX)) {
+                    Now.resetPausedIdle()
+                    return json(200, ok().put("opened", "plex").put("via", Plex.open(id)).put("verified", false))
+                }
                 // a card from Android's Watch Next rows (#122): its app opens it, as on the TV
                 if (id.startsWith(WatchNext.ID_PREFIX)) {
                     if (!WatchNext.open(id)) throw ApiError(404, "not in keep watching")
@@ -239,7 +254,7 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
                     it.optString("service").ifEmpty { null }, b.optString("who").ifEmpty { null }, resume = true)))
             }
             "GET /api/history" -> json(200, ok().put("items", Store.history()))
-            "GET /api/who" -> json(200, ok().put("who", Now.who ?: JSONObject.NULL))
+            "GET /api/who" -> { val n = Now.session(); json(200, ok().put("who", n.who ?: JSONObject.NULL).put("gen", n.gen)) }
             "POST /api/who" -> {
                 val b = body(s)
                 val next = b.optString("who").ifEmpty { null }
@@ -250,7 +265,7 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
                     if (Kids.lockedOut(addr)) throw ApiError(429, "Too many wrong PINs. Wait a few minutes and try again.")
                     if (!Kids.verify(was, b.optString("pin"))) { Kids.wrongPin(addr); throw ApiError(403, "The parent PIN is needed for that.") }
                 }
-                Now.who = next; Now.push(); json(200, ok().put("who", Now.who ?: JSONObject.NULL))
+                val n = Now.switchWho(next); Now.push(); json(200, ok().put("who", n.who ?: JSONObject.NULL).put("gen", n.gen))
             }
             // Kids mode: the shelves, and changes to them with the parent PIN (Kids.kt, bridge/API.md)
             "GET /api/kids" -> {
@@ -319,14 +334,18 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
                 Store.writeJson("home-apps.json", JSONObject().put("apps", b.optJSONArray("apps") ?: JSONArray()).put("line", b.optInt("line", 10)))
                 json(200, ok())
             }
-            "GET /api/app-order" -> json(200, appOrder())
+            // One dock per person on this TV (D4, Household.kt): ?who= (or "who" in the body) names whose, else the
+            // person on the couch now. app-order.json keeps the current person's, for the TV's app list.
+            "GET /api/app-order" -> json(200, appOrder(orderFor(q("who"))))
             "POST /api/app-order" -> {
                 val b = body(s)
                 val order = b.optJSONArray("order") ?: throw ApiError(400, "order must be a list of app packages")
                 if (!b.has("line")) throw ApiError(400, "line is required")
-                Store.writeJson("app-order.json", JSONObject().put("order", order).put("line", b.optInt("line").coerceIn(0, 10)))
+                val who = personOrNow(b.optString("who").ifEmpty { null })
+                val list = (0 until order.length()).map { order.optString(it) }.filter { it.isNotEmpty() }
+                Store.household.saveDock(who, Now.who, Effective.Dock(list, b.optInt("line").coerceIn(0, 10)))
                 refreshHomeAfter(s)
-                json(200, appOrder())
+                json(200, appOrder(orderFor(who)))
             }
             // ---- on-TV extras ----
             "GET /api/adb" -> json(200, ok(JSONObject(Adb.status())))
@@ -443,6 +462,37 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
             } catch (e: Immich.ImmichError) { json(e.status, err(e.message ?: "error")) }
             "POST /api/immich/refresh" -> { Immich.refreshSoon(force = true); json(200, ok().put("immich", Immich.state())) }
             "POST /api/immich/off" -> { Immich.signOut(); Immich.Phone.stop(); HomeActivity.refresh(); json(200, ok().put("immich", Immich.state())) }
+            // Plex, linked per person (Plex.kt, contract C3): the link with a PIN typed at plex.tv/link, its state, taking it off
+            "GET /api/plex", "GET /api/plex/status" -> json(200, ok().put("profiles", Plex.profiles()))
+            "POST /api/plex/link" -> try {
+                json(200, Plex.startLink(body(s).optString("who").ifEmpty { throw ApiError(400, "who is required") }))
+            } catch (e: Plex.PlexError) { json(e.status, err(e.message ?: "error")) }
+            "GET /api/plex/link" -> json(200, Plex.linkState(q("who")?.ifEmpty { null } ?: throw ApiError(400, "who is required")))
+            "POST /api/plex/unlink" -> {
+                val who = body(s).optString("who").ifEmpty { throw ApiError(400, "who is required") }
+                Plex.unlink(who); json(200, ok().put("profiles", Plex.profiles()))
+            }
+            // a managed Plex Home user for a person, through someone already linked in that Plex Home (Plex.useHomeUser).
+            // The PIN is read out of the body, handed on once and wiped; it is never answered back.
+            "GET /api/plex/home" -> try {
+                json(200, Plex.homeUsers(q("from")?.ifEmpty { null } ?: throw ApiError(400, "from is required")))
+            } catch (e: Plex.PlexError) { json(e.status, err(e.key ?: (e.message ?: "error")).put("message", e.message ?: "")) }
+            "POST /api/plex/home/use" -> {
+                val b = body(s)
+                val pin = b.optString("pin").takeIf { it.isNotEmpty() }?.toCharArray()
+                b.remove("pin")
+                try {
+                    val who = b.optString("who").ifEmpty { throw ApiError(400, "who is required") }
+                    val from = b.optString("from").ifEmpty { throw ApiError(400, "from is required") }
+                    val id = b.optLong("user_id", 0L).takeIf { it > 0 } ?: throw ApiError(400, "user_id is required")
+                    json(200, Plex.useHomeUser(who, from, id, pin).put("profiles", Plex.profiles()))
+                } catch (e: Plex.PlexError) { json(e.status, err(e.key ?: (e.message ?: "error")).put("message", e.message ?: "")) }
+                finally { pin?.fill('\u0000') }
+            }
+            // the Photo information panel's Hide: a list on this TV only, Immich itself is never changed
+            "POST /api/immich/hide" -> try {
+                Immich.hide(body(s).optString("id")); refreshHomeAfter(s); json(200, ok())
+            } catch (e: Immich.ImmichError) { json(e.status, err(e.message ?: "error")) }
             else -> json(404, err("no such endpoint: $m $path"))
         }
     }
@@ -499,10 +549,26 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
         return json(200, ok().put("volume", JSONObject(Tv.volume())))
     }
 
-    private fun appOrder(): JSONObject {
+    /** A person named in a request (404 when there is no such person), or whoever is on the couch now. */
+    private fun personOrNow(who: String?): String? {
+        if (who == null) return Now.who
+        val p = Store.people()
+        if ((0 until p.length()).none { p.optJSONObject(it)?.optString("id") == who }) throw ApiError(404, "no such person")
+        return who
+    }
+
+    /** That person's saved dock as {order, line}: app-order.json for the person on the couch, else household.json
+     *  (the household's own for someone not in the list). */
+    private fun orderFor(who: String?): JSONObject? {
+        // a person no longer in the list gets the household's dock, never an error (an older page may still ask)
+        val w = who?.ifEmpty { null } ?: Now.who
+        if (w == Now.who) Store.readJson("app-order.json")?.let { return it as? JSONObject }
+        return runCatching { Store.household.dock(w)?.toJson() }.getOrNull()
+    }
+
+    private fun appOrder(saved: JSONObject?): JSONObject {
         val known = (Store.readJson("home-apps.json") as? JSONObject) ?: JSONObject()
         val apps = known.optJSONArray("apps") ?: JSONArray()
-        val saved = Store.readJson("app-order.json") as? JSONObject
         if (saved == null) return ok().put("apps", apps).put("line", minOf(known.optInt("line", 10), 10, apps.length())).put("saved", false).put("dock_max", 10)
         val by = (0 until apps.length()).associate { apps.getJSONObject(it).optString("package") to apps.getJSONObject(it) }.toMutableMap()
         val order = saved.optJSONArray("order") ?: JSONArray()
@@ -570,20 +636,9 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
      * "input:<id>"), unpinned ones come out. Without a saved order the home already keeps them in the dock.
      */
     private fun pinInputsInOrder(inputs: JSONArray) {
-        val saved = Store.readJson("app-order.json") as? JSONObject ?: return
-        val old = saved.optJSONArray("order") ?: JSONArray()
         val want = (0 until inputs.length()).mapNotNull { inputs.optJSONObject(it)?.optString("id")?.takeIf { s -> s.isNotEmpty() }?.let { s -> "input:$s" } }
-        var line = saved.optInt("line")
-        val order = ArrayList<String>()
-        for (i in 0 until old.length()) {
-            val p = old.optString(i)
-            if (p.startsWith("input:") && p !in want) { if (i < saved.optInt("line")) line--; continue }
-            order += p
-        }
-        // a full dock (10): the inputs take the last places, and the apps there move behind More apps
-        var at = minOf(line, 10 - want.size).coerceIn(0, order.size)
-        for (p in want) if (p !in order) { order.add(at++, p); line++ }
-        Store.writeJson("app-order.json", JSONObject().put("order", JSONArray(order)).put("line", line.coerceIn(0, 10)))
+        // every person's dock takes them (Household.pinInputs), and app-order.json for the person on the couch
+        Store.household.pinInputs(want, Now.who)
     }
 
     private fun photoCount(): Int = (Store.readJson("home-settings.json") as? JSONObject)?.optJSONArray("photos")?.length() ?: 0
@@ -817,6 +872,7 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
         return try {
             when ("${s.method} $path") {
                 "GET /immich/api/state" -> json(200, ok().put("immich", Immich.state()))
+                "POST /immich/api/instance" -> { val st = Immich.setInstance(b.optString("url")); json(200, ok().put("immich", st)) }
                 "POST /immich/api/login" -> { Immich.login(b.optString("email"), b.optString("password")); json(200, ok().put("immich", Immich.state())) }
                 "POST /immich/api/key" -> { Immich.useKey(b.optString("key")); json(200, ok().put("immich", Immich.state())) }
                 "GET /immich/api/albums" -> json(200, ok().put("albums", Immich.albums()))

@@ -43,4 +43,25 @@ object KeepMerge {
         }
         return best.values.sortedByDescending { it.whenMs }.take(max)
     }
+
+    const val PLEX_PKG = "com.plexapp.android"
+
+    /**
+     * A provider's own list (Plex for a person linked to it, D11) goes first, in the provider's order. Then the
+     * rest (this TV's history and Watch Next) as [merge] made it, so what a person watched in Netflix or Stan
+     * does not disappear: the row holds max cards in all (the home shows no more), and when there is history the
+     * provider leaves it at least a third of them ([reserve]). While the provider gave anything, the rest drops
+     * its cards for the provider's own app (the provider knows better what is half watched there) and any show
+     * the provider already has.
+     */
+    fun <T> withProvider(provider: List<Card<T>>, rest: List<Card<T>>, providerPkg: String, max: Int): List<Card<T>> {
+        if (provider.isEmpty()) return rest.take(max)
+        val shows = provider.mapNotNull { it.show.takeIf { s -> s.isNotEmpty() } }.toSet()
+        val others = rest.filter { it.pkg != providerPkg && it.show !in shows }
+        val first = provider.take(max - minOf(others.size, reserve(max)))
+        return first + others.take(max - first.size)
+    }
+
+    /** The places in a full row kept for history when a provider has more than enough. */
+    fun reserve(max: Int) = max / 3
 }

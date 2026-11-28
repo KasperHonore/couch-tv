@@ -5,7 +5,8 @@ const source = fs.readFileSync(require('path').join(__dirname, '../tv-home/web/a
 
 const context = {
   data: { apps: [], screens: [], order: null }, expanded: false,
-  STANDALONE: false, NIGHT: true, HIDDEN_TV: [], g: 0, lift: null,
+  STANDALONE: false, NIGHT: true, HIDDEN_TV: [], g: 0, lift: null, DOCK_CLASSIC: true, DOCK_APPS: 10,
+  newApps: [], store: {}, kept: (k) => context.store[k] || null, keep: (k, v) => { context.store[k] = v; },
   gridItems: [], gridEls: Array(12), hintFlash: '',
   resolveInputs: () => [], inputsTileItem: () => null, toolItems: () => [{ kind: 'gear' }],
   moreItem: () => ({ kind: 'more' }), t: key => key,
@@ -15,7 +16,8 @@ const context = {
 };
 vm.createContext(context);
 vm.runInContext(source.slice(source.indexOf('  var APP_ORDER ='), source.indexOf('  var HOLD_MS =')), context);
-for (const name of ['sortApps', 'tucked', 'shownApps', 'arrangeItems', 'dockList', 'materialise', 'nameOf', 'holdApp', 'startMove', 'moveLift', 'dropLift']) {
+for (const name of ['sortApps', 'tucked', 'shownApps', 'arrangeItems', 'dockList', 'materialise', 'nameOf', 'holdApp', 'startMove', 'moveLift', 'dropLift',
+  'backLift', 'unpin', 'libraryOrder', 'inDock', 'detectNew', 'waitInAllApps']) {
   const start = source.indexOf('  function ' + name + '(');
   assert(start >= 0, 'function exists: ' + name);
   const firstLine = source.slice(start, source.indexOf('\n', start)).trimEnd();
@@ -57,5 +59,64 @@ context.moveLift(-1, 0); // move left
 assert.equal(packages(context.dockList())[0], audiblePkg, 'Audible moves to first position');
 context.dropLift();
 assert.equal(context.data.order.packages[0], audiblePkg, 'Audible saved in first position');
+
+
+// 4. home.dock_classic: Back keeps a move (dropLift); with it off, Back puts the old order back
+const pick = () => { context.renderGrid(); context.g = packages(context.gridItems).indexOf(audiblePkg); context.startMove(); };
+context.data.order = { packages: [netflix.package, audiblePkg, prime.package, youtube.package], line: 3, saved: true };
+pick(); context.moveLift(-1, 0); context.backLift();
+assert.equal(context.data.order.packages[0], audiblePkg, 'dock_classic on: Back keeps the move');
+context.DOCK_CLASSIC = false;
+context.data.order = { packages: [netflix.package, audiblePkg, prime.package, youtube.package], line: 3, saved: true };
+pick(); context.moveLift(-1, 0);
+assert.equal(packages(context.dockList())[0], audiblePkg, 'the move shows while the app is picked up');
+context.backLift();
+assert.equal(context.lift, null, 'Back puts the app down');
+assert.deepEqual(packages(context.dockList()).slice(0, 3), [netflix.package, audiblePkg, prime.package], 'dock_classic off: Back cancels the move');
+assert.equal(packages(context.gridItems)[context.g], audiblePkg, 'and the focus stays on the app');
+// a move from no saved order: Back leaves no saved order behind
+context.data.order = null;
+pick(); context.moveLift(1, 0); context.backLift();
+assert.equal(context.data.order, null, 'Back with no saved order leaves none');
+
+// 5. Remove from dock: out of the dock, first in line behind All apps, still in the app list
+context.data.order = { packages: [netflix.package, audiblePkg, prime.package, youtube.package], line: 3, saved: true };
+context.renderGrid();
+assert(context.inDock(audiblePkg) && !context.inDock(youtube.package), 'inDock knows the dock');
+context.unpin(audible);
+assert.deepEqual(context.dockList().filter((x) => x.kind === 'app').map((x) => x.package), [netflix.package, prime.package], 'the dock lost Audible');
+assert.equal(context.data.order.line, 2, 'the dock is one shorter');
+assert.equal(context.data.order.packages[2], audiblePkg, 'Audible is first behind All apps');
+assert(packages(context.arrangeItems().items).includes(audiblePkg), 'Audible is still in All apps');
+// All apps: by name, the dock's apps marked
+const lib = context.libraryOrder(context.arrangeItems());
+assert.deepEqual(lib.map((x) => x.name), ['Audible', 'Netflix', 'Prime Video', 'YouTube'], 'All apps is in name order');
+assert.deepEqual(lib.filter((x) => x.pinned).map((x) => x.name), ['Netflix', 'Prime Video'], 'the dock apps are marked');
+
+// 6. a new app: classic pins it at the end of a dock with room; with dock_classic off it waits in All apps
+const plex = app('com.plexapp.android', 'Plex');
+for (const classic of [true, false]) {
+  context.DOCK_CLASSIC = classic;
+  context.store = { 'tvhome.apps.seen': [netflix.package, audiblePkg, prime.package, youtube.package] };
+  context.newApps = [];
+  context.data = { apps: context.sortApps([prime, audible, netflix, youtube, plex]), screens: [], order: { packages: [netflix.package, audiblePkg], line: 2, saved: true } };
+  context.detectNew();
+  const o = context.data.order;
+  if (classic) assert.equal(o.packages.indexOf(plex.package), 2, 'dock_classic on: Plex joins the dock');
+  else {
+    assert.equal(o.line, 2, 'dock_classic off: the dock keeps its two apps');
+    assert.equal(o.packages[2], plex.package, 'Plex waits first in line in All apps');
+  }
+  assert(context.newApps.includes(plex.package), 'Plex has the New dot');
+}
+// no saved order yet: the dock is the one shown before Plex came
+context.DOCK_CLASSIC = false;
+context.store = { 'tvhome.apps.seen': [netflix.package, audiblePkg, prime.package, youtube.package] };
+context.data = { apps: context.sortApps([prime, audible, netflix, youtube, plex]), screens: [], order: null };
+context.DOCK_APPS = 3;
+context.detectNew();
+assert.deepEqual(context.data.order.packages.slice(0, context.data.order.line), packages(context.sortApps([prime, audible, netflix, youtube])).slice(0, 3), 'the dock is as it was before Plex');
+assert.equal(context.data.order.packages[3], plex.package, 'Plex is first behind All apps');
+context.DOCK_APPS = 10;
 
 console.log('Audible dock ordering and movement tests passed.');

@@ -85,7 +85,7 @@ object WatchNext {
                         .put("service", JSONObject.NULL).put("poster", JSONObject.NULL)
                         .put("backdrop", art?.let { artRoute(it) } ?: JSONObject.NULL)
                         .put("progress", if (dur > 0 && pos > 0) (pos.toDouble() / dur).coerceIn(0.0, 1.0) else JSONObject.NULL)
-                        .put("kind", "continue").put("last_played", Now.iso(engaged)).put("source", "watch_next")
+                        .put("kind", "continue").put("last_played", Now.iso(engaged)).put("source", "watchnext")
                     rows.add(KeepMerge.Card(Finder.norm(title), pkg, engaged, true, card))
                 }
             }

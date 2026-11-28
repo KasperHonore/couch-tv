@@ -117,6 +117,9 @@ vm.runInContext(part('  function lookSetting() {', '  function glassAmount()'), 
 vm.runInContext(part('  // ---------------- the Loop look', '  // ---------------- the video background'), context);
 vm.runInContext(part('  var followPkg = null', '  // ---------------- custom cards'), context);
 vm.runInContext(part('  function nearestInRow(', '  // which app a grid tile is'), context);
+// the Plex card helpers renderShelf asks (not the on-TV app here, so no Plex line)
+vm.runInContext(part('  var PLEX_PKG = ', '  function plexLoad('), context);
+context.ON_TV = false; context.NOBODY = false;
 const tick = () => new Promise((r) => setImmediate(r));
 
 (async function () {
@@ -836,7 +839,7 @@ console.log('Loop look version tests passed.');
     gridEls: Array.from({ length: 6 }, (_, i) => ({ getBoundingClientRect: () => rect(564 + i * 136, 912, 112, 112) })),
     $: (id) => (id === 'np' ? np : null),
     designHides: () => false, npButtons: () => [1, 2, 3], npReach: () => ctx.reach, hasQuick: () => ctx.quick > 0,
-    quickVisible: () => Array(ctx.quick), peopleOn: () => ctx.people >= 2, toPeople: () => { ctx.zone = 'people'; ctx.pi = 0; },
+    quickVisible: () => Array(ctx.quick), quickShown: () => Array(ctx.quick), topGear: () => false, peopleOn: () => ctx.people >= 2, toPeople: () => { ctx.zone = 'people'; ctx.pi = 0; },
     isHead: () => false, paintFocus() {}, renderGrid() {}, gridKey: () => '',
   };
   vm.createContext(ctx);

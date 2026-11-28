@@ -135,6 +135,12 @@ html:not(.amb-fx) .weather-canvas, html:not(.amb-fx) .ambient-lighting,   /* g01
 .qbtn.set { background: rgba(16, 16, 20, 0.66); box-shadow: inset 0 0 0 0.125rem rgba(255, 255, 255, 0.5); }
 .qbtn.off { color: rgba(255, 255, 255, 0.55); }
 .qbtn.focus { background: #fff; color: #111; transform: scale(1.08); box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.35); }
+/* home.dock_classic off: the Settings button at the top right carries the update dot the gear tile had */
+.qbtn { position: relative; }
+.qbtn .dot {
+  position: absolute; top: -0.25rem; right: -0.25rem; width: 1rem; height: 1rem; border-radius: 50%;
+  background: #0a84ff; box-shadow: 0 0 0 0.1875rem rgba(0, 0, 0, 0.3);
+}
 /* the sleep choices: a short list straight under the Sleep timer button (app.js sets its right edge) */
 .sleep-menu {
   display: none; position: absolute; right: 0; top: calc(100% + 0.75rem); z-index: 5; flex-direction: column; gap: 0.25rem;
@@ -731,6 +737,11 @@ html.kw-poster.theme-night .shelf .show .caption span { margin-left: 0.75rem; fo
   position: absolute; top: -0.375rem; right: -0.375rem; z-index: 2; width: 1.125rem; height: 1.125rem; border-radius: 50%;
   background: #0a84ff; box-shadow: 0 0 0 0.1875rem rgba(0, 0, 0, 0.3);
 }
+/* All apps (home.dock_classic off): a small badge on the apps that are in the dock */
+.app .pin {
+  position: absolute; bottom: -0.25rem; right: -0.25rem; z-index: 2; width: 1rem; height: 1rem; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 0 0.1875rem rgba(0, 0, 0, 0.35);
+}
 .theme-night .app.lifted, .theme-night .app.lifted.focus { z-index: 3; transform: scale(1.2) translateY(-1.5rem); }
 .theme-night .app.lifted .face { animation: wiggle 0.32s ease-in-out infinite alternate; box-shadow: 0 0 0 0.25rem #fff, 0 1.75rem 3rem rgba(0, 0, 0, 0.55); }
 .theme-night .app.lifted .face img { filter: none; }
@@ -924,7 +935,14 @@ html.kw-poster.theme-night .shelf .show .caption span { margin-left: 0.75rem; fo
 .sqr { display: flex; align-items: center; gap: 2rem; padding: 1.25rem 1.75rem 1.5rem; }
 .sqr-code { flex: none; padding: 1rem; border-radius: 1rem; background: #fff; line-height: 0; }
 .sqr-code svg { width: 15rem; height: 15rem; display: block; }
+/* Plex on Keep watching (docs/SPEC-GAP-ANALYSIS.md 1.4 and 1.6): the last list while the server is not
+   answering is a little quieter, and the app's own QR picture sits in the same white square as qr.js's */
+#shelf > .tile.plex.stale .face img, #shelf > .tile.plex.stale .thumb { filter: saturate(0.5) brightness(0.85); }
+#shelf > .tile.plex.stale { opacity: 0.85; }
+.sqr-code .sqr-img { width: 15rem; height: 15rem; display: block; }
+.shelf-none.plex-relink { color: rgba(255, 255, 255, 0.85); }
 .sqr .sl b { display: block; font-size: 1.75rem; line-height: 2.25rem; }
+.sqr .sl .sqr-big { margin-bottom: 0.75rem; font-size: 4rem; line-height: 4.5rem; font-weight: 600; letter-spacing: 0.35em; }
 .sqr .sl small { display: block; margin-top: 0.75rem; font-size: 1.4375rem; line-height: 2rem; color: rgba(255, 255, 255, 0.8); }
 .set-msg { flex: none; min-height: 2rem; margin: 1.5rem 0 0 1.75rem; font-size: 1.4375rem; line-height: 2rem; font-weight: 550; color: #8fd3ff; }
 .set-hint { flex: none; margin: 0.25rem 0 0 1.75rem; font-size: 1.25rem; line-height: 1.75rem; color: rgba(255, 255, 255, 0.5); }
@@ -2606,6 +2624,51 @@ html.dock-mac.theme-night .app.hop { animation: dock-hop 520ms 1; }
   html.dock-mac.theme-night .app, html.dock-mac.theme-night .grid, html.dock-mac.theme-night .app .label { transition: none; }
   html.dock-mac.theme-night .app.hop { animation: none; }
 }
+
+/* ================= Immich photos (on-TV app; docs/SPEC-GAP-ANALYSIS.md 1.2 and 1.3) ================= */
+/* a photo taller than wide (app.js .portrait): shown whole over a blurred, dimmed copy of itself, never cropped.
+   A lighter home skips the copy and its blur: the photo sits on a dark backdrop. */
+.scene .sblur {
+  display: none; position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; object-fit: cover;
+  filter: blur(3rem) brightness(0.5) saturate(1.1); transform: scale(1.12);
+}
+.scene.portrait { background: #0c0c10; }
+.scene.portrait .sbg { object-fit: contain; }
+.scene.portrait .sblur[src] { display: block; }
+html.lighter .scene.portrait .sblur { display: none; }
+/* two narrow photos side by side (app.js s.pair, Backgrounds, Two photos side by side): each fills its half,
+   cropped as little as cover allows and a little above the middle (faces), with a small dark gap between.
+   No blurred copy and no motion, on a lighter home too. */
+.scene.pair { background: #0c0c10; }
+.scene.pair .sbg, .scene.pair .sbg2 {
+  position: absolute; top: 0; bottom: 0; width: calc(50% - 0.3rem); height: 100%; object-fit: cover; object-position: 50% 40%;
+  border-radius: 0.5rem; animation: none !important; transform: none;
+}
+.scene.pair .sbg { left: 0; right: auto; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.scene.pair .sbg2 { right: 0; left: auto; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.scene .sbg2 { display: none; }
+.scene.pair .sbg2 { display: block; }
+.night .scene .sbg2 { filter: brightness(0.72); }
+html.lighter .night .scene .sbg2 { filter: none; }
+.has-video .scene .sbg2 { display: none; }
+/* the photo's place and the day it was taken, small near the lower edge (Backgrounds, Place and date) */
+.photo-meta {
+  display: none; position: fixed; z-index: 2; right: 3rem; bottom: 0.625rem; max-width: 50vw; pointer-events: none;
+  font-size: 1.25rem; line-height: 1.75rem; color: rgba(255, 255, 255, 0.7); text-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.6);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 400ms ease;
+}
+.theme-night .photo-meta.on { display: block; }
+html.setting .photo-meta, html.gearing .photo-meta { opacity: 0; }
+/* Photo information: the gear menu's card, with what Immich knows about the photo on screen */
+.photo-info { min-width: 30rem; max-width: 40rem; }
+.photo-info .ask-h { padding: 0.75rem 1rem; }
+.pi-rows { margin: 0 1rem 0.75rem; }
+.pi-rows div { display: flex; gap: 1rem; font-size: 1.25rem; line-height: 1.875rem; }
+.pi-rows dt { flex: none; width: 8rem; color: rgba(255, 255, 255, 0.6); }
+.pi-rows dd { margin: 0; color: #fff; overflow-wrap: anywhere; }
+.pi-msg { margin: 0.5rem 1rem; font-size: 1.1875rem; line-height: 1.625rem; color: rgba(255, 255, 255, 0.75); }
+/* the row waiting for the person just switched to: its place kept, nothing in it yet */
+.shelf-none.shelf-wait { min-height: 1.75rem; }
 
 /* ================= The Loop look (Home settings, Look, Loop; home.look "loop") =================
    docs/TV-HOME.md, "The Loop look". One clip of a place, graded for four times of day, plays under one

@@ -367,6 +367,114 @@ person or none, there is no switcher and Keep watching shows everything watched 
 From 0.9 the row starts fresh: what was watched before then is not shown, because it does not say
 who watched it. It fills again as you watch.
 
+### Plex, for each person (optional)
+
+Each person can link their own Plex account, and then their Keep watching starts with their own
+Plex **Continue Watching**, with a progress bar, followed by what they watched in Netflix and the
+other apps on this TV. Nothing goes away. A Plex card that couch-tv saved itself is left out while
+Plex gives a list, because Plex knows better what is half watched there.
+
+- **Linking** works the way the Plex app links a TV. The TV shows a four letter code and a QR code
+  of plex.tv/link. You sign in to Plex on your phone and type the code. couch-tv never asks for a
+  Plex password. The TV should then show in Plex's Authorized Devices as "Couch TV" (not yet checked on a real account).
+- **One server per person.** Your own server is used if you have one, or else the first server
+  shared with you. Plex's own token for that server is kept encrypted on the TV, in Android's key
+  store. It is never shown to the home page or the phone and never written to a log. household.json
+  holds only the server's name and address and your Plex name.
+- **When it is read.** The list is read when you switch person, when the home comes back on screen,
+  and at most once a minute while the home asks. If Plex refuses the link (you signed out of all
+  devices, or removed the TV), that person's Plex cards go away and the link says **link again**.
+  If the server cannot be reached, the last list stays, marked as old.
+- **Opening a card: pick your Plex user.** OK on a Plex card opens a small sheet first: "Plex plays
+  as whoever is signed in to the Plex app. Choose <your Plex name> in Plex." **Open Plex** opens the
+  Plex app (not the episode itself yet), and you pick your own Plex user there if it asks, then the
+  show. couch-tv cannot check who is signed in to the Plex app, so it never says the hand-over is
+  checked. **Don't ask again** (ticked, then Open Plex) skips the sheet on this TV from then on.
+- **Where to link:** Home settings, More, **Plex**. Each person has Link Plex, then Link again or
+  Unlink Plex. The row says "Plex sign-in ended" when a link has to be made again.
+- **Plex Home users with no sign-in of their own** (managed users, often children). Once one person
+  in that Plex Home is linked, the others get **Use a Plex Home user** beside Link Plex: it lists that
+  Plex Home (not its admin), and you pick who this person is. If that Plex Home user has a PIN, the TV
+  asks for it once, on the same number pad as the kids PIN, shown only as dots. The PIN goes to plex.tv
+  in that one call and is never kept, logged or shown again; five tries per person in ten minutes. The
+  Home user's own token is then kept encrypted like any other link, and their Keep watching is their
+  own. If Plex later refuses it, the row says to choose the Plex Home user again through the person it
+  came from. The calls this uses (plex.tv's `api/home/users` and `api/home/users/<id>/switch`) are the
+  ones Plex's own apps make for their user switcher, but Plex has not published them as a contract, so
+  a Plex change could break this part.
+- **Kids and guests.** A kids profile has no Plex shelf unless someone links one for it on purpose.
+  A guest never gets one.
+- **Undo:** take the link off for that person. That deletes the token, the list and the pictures
+  kept on the TV. To cut the TV off on Plex's side too, remove "Couch TV" under Authorized Devices
+  on plex.tv.
+
+A card is a film or an episode with the time left ("25 min left") or "Next episode" for one not
+started yet. Keep watching holds 10 cards: when Plex has more than that, it leaves the last 3 places
+to the person's other apps, so their Netflix and the rest still show.
+
+The phone and the home use `GET /api/plex`, `POST /api/plex/link {who}` (the code, the QR code as
+SVG and how long it lasts), `GET /api/plex/link?who=` (waiting, linked or expired) and
+`POST /api/plex/unlink {who}`; for Plex Home, `GET /api/plex/home?from=<linked person>` (the Home
+users: id, title, protected, admin, managed, and linked_to when someone here is that user) and
+`POST /api/plex/home/use {who, from, user_id, pin?}` (a wrong PIN answers `{"ok": false, "error": "pin"}`).
+
+### Each person's own dock
+
+Each person on this TV has their own dock: the apps in it and their order. On the first start of this
+version every person gets the dock the TV had, so nothing moves. After that, arranging apps (on the
+TV, or with the phone's Arrange apps) changes the dock of whoever is picked at the top left, and
+switching person brings their dock. The docks stay on this TV; another TV in the house has its own.
+`data/app-order.json` always holds the dock of the person picked now, so the TV's app list and the
+phone keep reading it; `data/household.json` holds everyone's. `GET /api/app-order?who=<id>` reads
+one person's, and `POST /api/app-order` takes an optional `who`.
+
+The on-TV app also has the newer dock from the spec (`home.dock_classic` `false`, the default here;
+[docs/CONFIG.md](../docs/CONFIG.md)): Settings and Photo information (the i) at the top right, the
+sleep timer in Home settings, This TV instead of the moon, an **All apps** tile at the end of the
+dock, Back to put back an app you were moving, **Remove from dock** when you hold OK on an app, and
+new apps waiting in All apps instead of jumping into the dock.
+
+### Backgrounds from Immich (optional)
+
+Photos from one album in your own Immich can take the place of the built-in scenes in the Night
+look. Home settings, Backgrounds, Immich shows a QR code. Scan it with a phone on the same Wi-Fi
+(the code works for 30 minutes), then on the phone:
+
+1. **Type your Immich's address**, starting with `https://`. Plain `http://` is taken only for an
+   address at home typed as a number (such as `http://192.168.1.20:2283`), with a warning that the
+   password or key crosses your home network readable. Nothing about any one Immich is built in. A
+   TV that showed Immich photos before this version keeps its server.
+2. **Sign in** with your Immich email and password, or **paste an API key** you made in Immich
+   (Account Settings, API Keys). Signing in only makes the TV its own key, "Couch TV", that may read
+   albums and view photos (album.read, asset.read, asset.view) and nothing else; the password is
+   never kept. A pasted key that may do everything is refused. For a household that shares a TV, a
+   separate Immich user with only the albums you want on the TV shared to it is the safest.
+3. **Pick the album.** The photos show on the TV by themselves.
+
+The key is kept encrypted with Android's key store, never in plain text. If the key store fails on a
+TV, the TV asks you to sign in again rather than keep it unprotected. New photos in the album show
+within 30 minutes. If the key is deleted in Immich, or the album is no longer shared, the TV drops
+its copies of the photos and goes back to the built-in scenes. Photos that do not fill a wide screen
+(portrait or near square: narrower than 1.2 to 1, after the camera's turn) are shown two at a time,
+side by side, each filling its half. A wide photo stays alone, full screen. A narrow photo with no
+partner left, or one Immich gave no size for, shows whole over a blurred copy of itself, and so does
+the other of a pair when one does not come. Home settings, Backgrounds, Two photos side by side
+turns the pairs off.
+
+Under each photo a small line says where and when it was taken, as Immich knows it ("Copenhagen,
+Denmark · 14 July 2023"), never the coordinates. Home settings, Backgrounds, Place and date turns it
+off. **Photo information** (the i at the top right) shows more about the photo on screen, with
+**Next photo** and **Hide from this TV**. With two photos on screen the line and the card name both,
+left then right, and Hide is offered for each; the other one then stays on its own. Hiding keeps a list on this TV only: nothing in Immich
+changes. A guest profile always gets the built-in scenes.
+
+**Undo:** Home settings, Backgrounds, Sign out of Immich. Then delete the "Couch TV" key in Immich,
+Account Settings, API Keys (the TV's key may not delete itself).
+
+### Danish
+
+The home speaks Danish (`da`): Home settings, Language, or a TV set to Danish.
+
 ## Power on
 
 The TV cannot wake itself: in standby the app is not running. Use the TV's own remote, HDMI-CEC
@@ -443,6 +551,14 @@ out every computer, so reconnect yours afterwards).
   application/json` and a real `true` or `false` (anything else is a 400), switches only couch-tv's
   own home (never the TV's launcher or setup app), and answers 429 if asked to flip it again within
   two seconds.
+- Each person has their own app order on this TV (one dock per person, started from the order the TV had
+  before). `GET /api/app-order?who=<id>` reads one person's, `POST /api/app-order` takes an optional
+  `"who"`; without one it is the person on the couch now, so the phone's Arrange apps changes that
+  person's dock. Switching person (`POST /api/who`) puts their dock on the TV. `/api/who` and
+  `/api/continue` also answer `"gen"`, a number that goes up with every switch, so the home can drop
+  an answer meant for the person before. The household, its people and their docks are kept in
+  `data/household.json` on the TV (no keys or passwords in it); the older people list, who and
+  `data/app-order.json` are still written, so nothing that read them changes.
 - A save from a phone or setup tool (`POST /api/settings`, `/api/app-order` or `/api/people`) shows
   on the TV straight away: the home page reads them again as if it had just come back on screen.
   Saves the home page makes itself are left alone.

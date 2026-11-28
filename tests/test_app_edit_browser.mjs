@@ -6,7 +6,8 @@
 //     (every installed app stays reachable); each change is kept on the TV and survives a reload;
 //  3. a folder: Add apps, Remove from folder; the Add app place at the end of a dock (Add apps itself:
 //     tests/test_app_sheet_browser.mjs);
-//  4. a new design by code with app changes kept: the question offers to keep them or take its own.
+//  4. a new design by code with app changes kept: the question offers to keep them or take its own;
+//  7. home.dock_classic off leaves a design's own dock menu as it is.
 // Needs Playwright (Chromium). Without it the test says so and passes:
 //   COUCHTV_PLAYWRIGHT=<a folder whose node_modules has playwright> node tests/test_app_edit_browser.mjs
 import { createRequire } from "node:module";
@@ -166,6 +167,19 @@ const q = await page.evaluate(() => [...document.querySelectorAll(".cd-ask div")
 ok(q.indexOf("Use this design, keep my app changes") >= 0 && q.indexOf("Use this design with its own apps") >= 0, "the question offers to keep the app changes or take the design's own (" + q.join(" | ") + ")");
 await press("ArrowDown", 100); await press("ArrowDown", 100); await press("Enter", 2500);
 ok(Object.keys(await page.evaluate(() => { try { return JSON.parse(localStorage.getItem("couchtv.design.appedits") || "{}"); } catch (e) { return {}; } })).length === 0, "its own apps: the changes on this TV are cleared");
+
+// 7. home.dock_classic off (the on-TV app's default) does not change a design's own dock: its Hold OK menu is
+//    the same (Change app, Move, Remove, Add apps, All apps), since Remove there already takes the app out
+await page.goto(BASE + "?mock=1&reset=1");
+await page.evaluate((d) => { localStorage.clear(); localStorage.setItem("tvdesigner.design", JSON.stringify(d)); }, design);
+await page.goto(BASE + "?mock=1&design=local&dockclassic=0");
+await page.waitForFunction(() => document.querySelector('.cw-o[data-obj="d"] .cw') && window.CouchDesign && window.CouchDesign.nav);
+await page.waitForTimeout(600);
+await focus("d", 0); await hold();
+const dm = await menu();
+ok(["Change app", "Move", "Remove", "Add apps", "All apps"].every((x) => dm.indexOf(x) >= 0) && dm.indexOf("Remove from dock") < 0,
+  "dock_classic off: a design's dock keeps its own Hold OK menu (" + dm.join(", ") + ")");
+await press("Escape", 400);
 
 // 6. a shared home's dock order by catalogue ids: each becomes the app this TV has
 await page.goto(BASE + "?mock=1&reset=1");

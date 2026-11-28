@@ -14,6 +14,7 @@ function setup({ OFFLINE = false, PREVIEW = false, ON_TV = false, bridge = true,
   const calls = { flash: [], api: [] };
   const context = {
     TV: { uninstall() {}, appInfo() {} }, OFFLINE, PREVIEW, ON_TV, data: { bridge }, zone: 'grid', hintFlash: '',
+    DOCK_CLASSIC: true, NIGHT: true, inDock: () => true,
     t: (key, vars) => key + (vars ? ':' + vars.name : ''),
     flash: text => calls.flash.push(text),
     setTimeout, clearTimeout, paintFocus() {}, renderAppMenu() {}, closeAppMenu() {},
@@ -83,5 +84,13 @@ const choose = (context, act) => { context.amI = acts(context).indexOf(act); con
   await new Promise(r => setTimeout(r, 700));
   assert.deepStrictEqual(launched, ['com.netflix.ninja']);
   assert.deepStrictEqual(s.calls.flash, ['ctx_restarting:Netflix']);
+  // home.dock_classic off (the on-TV app): Remove from dock comes second, for an app in the dock only
+  s = setup({ ON_TV: true });
+  s.context.DOCK_CLASSIC = false;
+  s.context.openAppMenu(app);
+  assert.deepStrictEqual(acts(s.context), ['move', 'unpin', 'hide', 'uninstall', 'info']);
+  s.context.inDock = () => false;
+  s.context.openAppMenu(app);
+  assert.deepStrictEqual(acts(s.context), ['move', 'hide', 'uninstall', 'info'], 'an app in All apps only has nothing to remove');
   console.log('app menu quit/restart: ok');
 })().catch(e => { console.error(e); process.exit(1); });

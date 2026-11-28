@@ -101,7 +101,7 @@ ok(/^https:\/\/[a-z0-9.-]+$/.test(G.DEFAULT_STORE), "the default store is https 
 const onTv = { people: [], weather: { place: "Town" }, tvs: [{ id: "this-tv", name: "This TV" }], default_tv: "this-tv", mode: "on-tv" };
 ok(code("", onTv, true).base() === G.DEFAULT_STORE, "option C: the on-TV app's config gets Couch TV Studio's own store");
 const ontvStore = fs.readFileSync(path.join(__dirname, "../on-tv/android/app/src/main/java/dev/couchtv/ontv/Store.kt"), "utf8");
-ok(/fun publicConfig\(\)/.test(ontvStore) && !/design_store/.test(ontvStore), "option C: the on-TV app never sets design_store, so the default applies");
+ok(/fun publicConfig\(/.test(ontvStore) && !/design_store/.test(ontvStore), "option C: the on-TV app never sets design_store, so the default applies");
 ok(/from\(tvHomeWeb\) \{ into\("tv"\); exclude\("mock\.js"\) \}/.test(fs.readFileSync(path.join(__dirname, "../on-tv/android/app/build.gradle.kts"), "utf8")), "option C: the on-TV app carries this branch's whole TV home (design.js, the catalogue, the gate)");
 
 // 0.13.5, a TCL beginner test: Turn on Couch TV Studio said "Couch TV Studio is on" while the row above

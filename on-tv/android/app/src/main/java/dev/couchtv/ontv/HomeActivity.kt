@@ -137,9 +137,18 @@ class HomeActivity : Activity() {
                         val f = Photos.file(u.lastPathSegment ?: "") ?: return null
                         return WebResourceResponse("image/jpeg", null, f.inputStream())
                     }
-                    // a photo from the chosen Immich album (Immich.kt), fetched by the app with her session
+                    // a photo from the chosen Immich album (Immich.kt), fetched by the app with the TV's key. A photo it may
+                    // not have (signed out, taken away in Immich, hidden) is a plain 404 here, so the page's image fails at
+                    // once and the scene engine moves on; Immich.kt has already told the home to fall back if the key went.
                     if (u.pathSegments.firstOrNull() == "immich") {
-                        val (f, type) = Immich.photo(u.lastPathSegment ?: "") ?: return null
+                        val (f, type) = Immich.photo(u.lastPathSegment ?: "")
+                            ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                        return WebResourceResponse(type, null, f.inputStream())
+                    }
+                    // a Plex card's picture (Plex.kt): fetched by the app with that person's token, which the page never sees
+                    if (u.pathSegments.firstOrNull() == "plex") {
+                        val (f, type) = Plex.picture(u.lastPathSegment ?: "")
+                            ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                         return WebResourceResponse(type, null, f.inputStream())
                     }
                     if (u.pathSegments.firstOrNull() == "art") {
@@ -173,7 +182,7 @@ class HomeActivity : Activity() {
         }.start()
     }
 
-    override fun onResume() { super.onResume(); front = true; rebuildIfReleased(); hideBars(); if (ready) js("window.tv && tv.resume()"); Update.resumed(this) }
+    override fun onResume() { super.onResume(); front = true; rebuildIfReleased(); hideBars(); if (ready) js("window.tv && tv.resume()"); Update.resumed(this); runCatching { Plex.resumed() } }
     // the video background stops while an app is in front
     override fun onPause() { super.onPause(); front = false; js("window.tv && tv.pause && tv.pause()") }
     @Volatile private var front = false

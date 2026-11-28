@@ -21,6 +21,9 @@
   button:disabled { opacity: .55; }
   .msg { min-height: 1.4em; margin: 10px 0 0; color: var(--soft); }
   .msg.bad { color: var(--bad); }
+  .warn { border: 1px solid var(--bad); color: var(--ink); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; font-size: 15px; }
+  .server { color: var(--soft); font-size: 15px; margin: 0 0 14px; overflow-wrap: anywhere; }
+  .server button { width: auto; padding: 0; background: none; color: var(--accent); font-weight: 600; margin-left: 6px; }
   .note { color: var(--soft); font-size: 15px; margin: 14px 0 0; }
   ul { list-style: none; margin: 0; padding: 0; }
   li button { display: flex; justify-content: space-between; align-items: center; text-align: left; background: var(--card); color: var(--ink);
@@ -37,7 +40,19 @@
   <h1>Photos on the TV</h1>
   <p class="lead" id="lead">Sign in to Immich, then pick the album to show behind the clock.</p>
 
+  <form class="card" id="instance" hidden>
+    <label for="url">Your Immich address</label>
+    <input id="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="https://photos.example.com" required>
+    <p class="note" style="margin-top:0">The address you open Immich at in a web browser. It has to start with https://.
+      Plain http:// works only for an address at home, such as http://192.168.1.20:2283.</p>
+    <button id="url-go" type="submit">Next</button>
+    <p class="msg" id="url-msg"></p>
+  </form>
+
   <form class="card" id="login" hidden autocomplete="on">
+    <p class="server"><span class="srv"></span><button type="button" class="change">Change</button></p>
+    <p class="warn" hidden>This Immich is on plain http://, so your password goes across your home network unprotected.
+      Pasting an API key instead is safer.</p>
     <label for="email">Email</label>
     <input id="email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required>
     <label for="pw">Password</label>
@@ -50,10 +65,12 @@
   </form>
 
   <form class="card" id="keyform" hidden>
+    <p class="server"><span class="srv"></span><button type="button" class="change">Change</button></p>
+    <p class="warn" hidden>This Immich is on plain http://, so the key goes across your home network unprotected.</p>
     <label for="key">Immich API key</label>
     <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-    <p class="note">In Immich: Account Settings, API Keys, New API Key. Give it these permissions:
-      album.read, asset.read and asset.view.</p>
+    <p class="note">In Immich: Account Settings, API Keys, New API Key. Give it only these permissions:
+      album.read, asset.read and asset.view. A key that may do everything is refused.</p>
     <button id="key-go" type="submit">Use this key</button>
     <p class="msg" id="key-msg"></p>
     <button class="plain" id="use-pw" type="button">Sign in with email instead</button>
@@ -96,16 +113,44 @@
     });
   }
   function say(id, text, bad) { var el = $(id); el.textContent = text || ""; el.className = "msg" + (bad ? " bad" : ""); }
-  function show(which) { ["login", "keyform", "albums", "done"].forEach(function (id) { $(id).hidden = id !== which; }); }
+  function show(which) { ["instance", "login", "keyform", "albums", "done"].forEach(function (id) { $(id).hidden = id !== which; }); }
 
   function load() {
     say("msg", "Asking the TV...");
     call("GET", "state").then(function (j) {
       say("msg", "");
       STATE = j.immich;
-      if (STATE.signed_in) albums(); else { show("login"); $("email").focus(); }
+      if (!STATE.instance_set) askServer();
+      else if (STATE.signed_in) albums();
+      else signIn(STATE.relink ? "The TV had to forget its Immich key. Please sign in again." : "");
     }, function (e) { say("msg", e.message, true); });
   }
+
+  // Which Immich: asked first, and again from Change. A new address signs the TV out of the old one.
+  function askServer() {
+    show("instance");
+    $("url").value = (STATE && STATE.server) || "";
+    $("url").focus();
+  }
+  function serverLines() {
+    Array.prototype.forEach.call(document.querySelectorAll(".srv"), function (el) { el.textContent = "Immich: " + ((STATE && STATE.server) || ""); });
+    Array.prototype.forEach.call(document.querySelectorAll(".warn"), function (el) { el.hidden = !(STATE && STATE.insecure); });
+  }
+  function signIn(note) {
+    serverLines(); show("login"); say("login-msg", note || "", !!note); $("email").focus();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".change"), function (b) { b.addEventListener("click", askServer); });
+  $("instance").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var url = $("url").value.trim();
+    if (url && !/^[a-z]+:\/\//i.test(url)) url = "https://" + url;
+    $("url-go").disabled = true; say("url-msg", "Looking for Immich there...");
+    call("POST", "instance", { url: url }).then(function (j) {
+      $("url-go").disabled = false; say("url-msg", "");
+      STATE = j.immich;
+      if (STATE.signed_in) albums(); else signIn("");
+    }, function (e) { $("url-go").disabled = false; say("url-msg", e.message, true); });
+  });
 
   $("login").addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -116,8 +161,8 @@
     }, function (e) { $("go").disabled = false; say("login-msg", e.message, true); });
   });
 
-  $("use-key").addEventListener("click", function () { show("keyform"); $("key").focus(); });
-  $("use-pw").addEventListener("click", function () { show("login"); $("email").focus(); });
+  $("use-key").addEventListener("click", function () { serverLines(); show("keyform"); $("key").focus(); });
+  $("use-pw").addEventListener("click", function () { signIn(""); });
   $("keyform").addEventListener("submit", function (ev) {
     ev.preventDefault();
     $("key-go").disabled = true; say("key-msg", "Checking the key...");
@@ -146,7 +191,7 @@
       });
     }, function (e) {
       say("album-msg", e.message, true);
-      if (/sign in/i.test(e.message)) { STATE.signed_in = false; show("login"); }
+      if (/sign in/i.test(e.message)) { STATE.signed_in = false; signIn(""); }
     });
   }
 
@@ -167,7 +212,7 @@
 
   $("again").addEventListener("click", albums);
   $("out").addEventListener("click", function () {
-    call("POST", "off", {}).then(function (j) { STATE = j.immich; show("login"); say("msg", "Signed out. The TV shows its built-in scenes again."); },
+    call("POST", "off", {}).then(function (j) { STATE = j.immich; signIn(""); say("msg", "Signed out. The TV shows its built-in scenes again."); },
       function (e) { say("msg", e.message, true); });
   });
 

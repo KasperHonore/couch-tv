@@ -151,4 +151,13 @@ object Qr {
 
     /** The code as rows of "1" and "0", for the tests. */
     fun rows(text: String): List<String> = matrix(text).map { r -> r.joinToString("") { if (it) "1" else "0" } }
+
+    /** The code as a small SVG, black on white with a four module quiet zone, for a page to draw as it is (Plex link). */
+    fun svg(text: String): String {
+        val m = matrix(text); val q = 4; val n = m.size + q * 2
+        val p = StringBuilder()
+        for (y in m.indices) for (x in m[y].indices) if (m[y][x]) p.append("M${x + q} ${y + q}h1v1h-1z")
+        return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 $n $n\" shape-rendering=\"crispEdges\">" +
+            "<rect width=\"$n\" height=\"$n\" fill=\"#fff\"/><path fill=\"#000\" d=\"$p\"/></svg>"
+    }
 }

@@ -435,6 +435,12 @@
   var GRID_COLS = 12, GRID_MAX = 24;
   var INPUT_TILE = false;
   var DOCK_APPS = 10;   // Night: apps in the dock before Settings and More apps (home.dock_size)
+  // home.dock_classic: true keeps the dock as it always was (Back puts a moved app down where it is, new apps
+  // join the dock, a More apps tile with three dots). false (the default on the on-TV app only): Back cancels
+  // a move, new apps wait in All apps, the hold menu has Remove from dock, and the last tile is All apps.
+  // In the Night and Loop looks with no design on it also puts Settings and Photo information at the top
+  // right instead of the gear tile and the moon (topGear); the Sleep timer is then in Home settings, This TV.
+  var DOCK_CLASSIC = true;
   var DOCK_BANNERS = false;   // Night: the dock shows each app's wide TV banner instead of its square icon (home.dock_banners)
   var BANNER_COLS = 6;        // wide tiles: six to a row; the rows below show one at a time, moving down
   var BANNER_ROW_REM = 10;    // one row of banners and the gap under it (7rem tile + 3rem), for the slide
@@ -446,6 +452,7 @@
     moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
     picture: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" class="fill"/></svg>',
     more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
+    allapps: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>',
     gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     designer: '<svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="13" rx="2.5"/><path d="M8 21h8M12 17.5V21M9 13l5.5-5.5 2 2L11 15H9z"/></svg>',
     backgrounds: '<svg viewBox="0 0 24 24"><rect x="6.5" y="3.5" width="15" height="12" rx="2.5"/><path d="M2.5 8.5v9a3 3 0 0 0 3 3h11"/><path d="M6.5 12.5l4-4 3.5 3.5 2-2 5.5 5"/></svg>',
@@ -511,8 +518,9 @@
 
   var $ = function (id) { return document.getElementById(id); };
   // shows is the row on screen (the whole row, or one app's cards while the remote follows an app);
-  // showsBy and videosBy are the full lists per person, as the bridge (or Android's Watch Next) gave them
-  var data = { shows: [], showsBy: {}, videosBy: {}, apps: [], screens: [], bridge: null };
+  // showsBy and videosBy are the lists of the person watching now, as the bridge (or Android's Watch Next) gave
+  // them: on a switch the other people's lists are dropped (whoChanged), so nobody's cards show for someone else
+  var data ={ shows: [], showsBy: {}, videosBy: {}, apps: [], screens: [], bridge: null };
   // Whose Keep watching is showing. Remembered on this TV. Any number of people: none or one shows
   // no switcher, two the pill switch, three or more a round head icon that opens a list.
   // With nobody set up, everything is shown ("both" to the bridge).
@@ -1108,6 +1116,8 @@
     ICON_SET = ICON_SETS.indexOf(ST.icon_set) >= 0 ? ST.icon_set : ICON_SETS.indexOf(HOME.icon_set) >= 0 ? HOME.icon_set : "builtin";
     GRID_COLS = NIGHT ? 12 : 8;
     DOCK_APPS = Math.max(1, Math.min(10, parseInt(HOME.dock_size, 10) || 10));
+    DOCK_CLASSIC = typeof HOME.dock_classic === "boolean" ? HOME.dock_classic : !ON_TV;
+    document.documentElement.classList.toggle("dock-new", !DOCK_CLASSIC);   // widgets.js draws a design's All apps tile from it
     DOCK_BANNERS = NIGHT && !LOOP && (typeof ST.dock_banners === "boolean" ? ST.dock_banners : HOME.dock_banners === true);
     document.documentElement.classList.toggle("dock-banners", DOCK_BANNERS);
     initSoundscape();
@@ -1123,16 +1133,12 @@
       if (i >= 0) HIDDEN.splice(i, 1);
     });
     HIDDEN_TV = (Array.isArray(ST.hidden_apps) ? ST.hidden_apps : []).filter(function (p) { return typeof p === "string"; });
-    SCENE_LIB = BUILT_IN.concat(myScenes(HOME.my_scenes));
-    if (HOME.bing_daily_background === true && TV && TV.dailyBingPhoto) SCENE_LIB.push(BING_SCENE);
-    IMMICH = ON_TV && CFG.immich && Array.isArray(CFG.immich.photos) && CFG.immich.photos.length ? CFG.immich : null;
-    if (IMMICH) { SCENE_LIB = immichScenes(IMMICH); if (!SCENE_LIB.length) { IMMICH = null; SCENE_LIB = BUILT_IN.concat(myScenes(HOME.my_scenes)); } }
-    var st = sceneState();
-    SCENES = st.order.filter(function (id) { return st.off.indexOf(id) < 0; }).map(sceneById).filter(Boolean);
-    if (!SCENES.length) SCENES = [SCENE_LIB[0]];
+    IMMICH_SRC = ON_TV && CFG.immich && Array.isArray(CFG.immich.photos) && CFG.immich.photos.length ? CFG.immich : null;
+    IM_META = IMMICH_SRC && CFG.immich.meta && typeof CFG.immich.meta === "object" ? CFG.immich.meta : {};
+    PHOTO_META_LINE = typeof ST.photo_meta_line === "boolean" ? ST.photo_meta_line : HOME.photo_meta_line !== false;
+    PHOTO_PAIRS = typeof ST.photo_pairs === "boolean" ? ST.photo_pairs : HOME.photo_pairs !== false;
     SCENE_MS = Math.max(5, parseInt(ST.scene_seconds || HOME.scene_seconds, 10) || 20) * 1000;
-    SUN_SYNC = typeof ST.sun_sync === "boolean" ? ST.sun_sync : !!HOME.sun_sync;
-    if (IMMICH) SUN_SYNC = false;   // following the sun picks among the built-in scenes, which are away
+    sceneLibNow();
     var people = CFG.people || [{ id: "person1", name: "Person 1" }, { id: "person2", name: "Person 2" }];
     // people added, renamed or removed in Home settings with no bridge to keep them
     var lst = kept("tvhome.people.list");
@@ -1289,7 +1295,11 @@
   }
   function save() {
     if (MOCK || PREVIEW || OFFLINE) return;
-    var j = JSON.stringify({ showsBy: data.showsBy, videosBy: data.videosBy, screens: data.screens, order: data.order });
+    // only the person watching now has their lists saved (whose they are in "who"); for everyone else only
+    // whether they had anything (has), never their cards
+    var mine = {}, vids = {};
+    if (who) { mine[who] = data.showsBy[who] || []; vids[who] = data.videosBy[who] || []; }
+    var j = JSON.stringify({ who: who, showsBy: mine, videosBy: vids, has: KW_HAS, screens: data.screens, order: data.order });
     try { localStorage.setItem(CACHE_KEY, j); } catch (e) {}
     try { if (TV && TV.keep) TV.keep(CACHE_KEY, j); } catch (e) {}
   }
@@ -1581,28 +1591,198 @@
 
   // ---------------- Home settings, Backgrounds: an Immich album behind the clock (on-TV app only) ----------------
   // The app signs in to Immich and keeps the album's photo ids (on-tv Immich.kt); config.js hands them over as
-  // COUCH_CONFIG.immich = { album, photos: [ids], sig }. Each photo is a scene like the household's own photos
-  // (no cut-out, the clock frosts the photo itself), drawn from http://tvos.invalid/immich/<id>, which the app
-  // answers from its cache. While an album is chosen it replaces the built-in scenes. IMMICH_SHOW photos are
-  // picked at random per page load, and a fresh pick is made when the home comes back after IMMICH_FRESH_MS.
-  var IMMICH = null, IMMICH_SHOW = 60, IMMICH_FRESH_MS = 4 * 3600000, IMMICH_AT = Date.now(), IMMICH_CHECKING = false;
+  // COUCH_CONFIG.immich = { album, photos: [ids], sig, meta }. Each photo is a scene like the household's own
+  // photos (no cut-out, the clock frosts the photo itself), drawn from http://tvos.invalid/immich/<id>, which the
+  // app answers from its cache. While an album is chosen it replaces the built-in scenes. IMMICH_SHOW photos are
+  // picked at random per page load, and a fresh pick is made, in place, when the home comes back after
+  // IMMICH_FRESH_MS. IMMICH_SRC is the album as config.js gave it; IMMICH is it while it shows (not for a guest,
+  // and not after it fell back to the built-in scenes because no photo came, IM_FELL).
+  var IMMICH = null, IMMICH_SRC = null, IMMICH_SHOW = 60, IMMICH_FRESH_MS = 4 * 3600000, IMMICH_AT = Date.now(), IMMICH_CHECKING = false;
+  // meta: what Immich knows about each photo, by its id (place, date, camera; contract C4), any part may be missing
+  var IM_META = {}, PHOTO_META_LINE = true;
+  // Two photos side by side (Home settings, Backgrounds; home.photo_pairs, on unless false): a photo narrower than
+  // PAIR_ASPECT (width over height, after the EXIF turn) does not fill a 16:9 screen, so it shares the scene with
+  // the next such photo in the shuffled list, each filling its half (app.css .scene.pair). Wide photos, photos
+  // Immich gave no size for, and a narrow one left with no partner stay single, as before.
+  var PHOTO_PAIRS = true, PAIR_ASPECT = 1.2, PAIR_GAP_REM = 0.6;
+  // IM_OK: a photo of the album has come in on this page; IM_BAD: the ones that did not before any did
+  var IM_FELL = { on: false, at: 0 }, IM_OK = false, IM_BAD = {}, IM_RETRY_MS = 10 * 60000, IM_HIDING = false;
+  function imSrc(id) { return "http://tvos.invalid/immich/" + encodeURIComponent(id); }
   function immichScenes(cfg) {
     var ids = (cfg && Array.isArray(cfg.photos) ? cfg.photos : []).filter(function (id) { return typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id); });
     for (var i = ids.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = ids[i]; ids[i] = ids[j]; ids[j] = x; }
-    return ids.slice(0, IMMICH_SHOW).map(function (id, n) {
-      return { id: "im-" + id, src: "http://tvos.invalid/immich/" + encodeURIComponent(id), own: true, immich: true, n: n + 1, fg: false, glass: false };
+    var out = [], used = {}, narrow = [], ni = 0;
+    if (PHOTO_PAIRS) ids.forEach(function (id, k) { if (photoNarrow(IM_META[id])) narrow.push(k); });
+    for (var k = 0; k < ids.length && out.length < IMMICH_SHOW; k++) {
+      if (used[k]) continue;
+      var id = ids[k], n = out.length + 1;
+      used[k] = true;
+      var mate = -1;
+      if (PHOTO_PAIRS && photoNarrow(IM_META[id])) {
+        // the next narrow photo after this one that is not in a scene yet
+        while (ni < narrow.length && (narrow[ni] <= k || used[narrow[ni]])) ni++;
+        if (ni < narrow.length) { mate = narrow[ni]; used[mate] = true; ni++; }
+      }
+      if (mate >= 0) {
+        var id2 = ids[mate];
+        out.push({ id: "im-" + id + "+" + id2, imId: id, pair: [id, id2], srcs: [imSrc(id), imSrc(id2)], src: imSrc(id), own: true, immich: true, n: n,
+          fg: false, glass: false, portrait: false, ratios: [photoAspect(IM_META[id]), photoAspect(IM_META[id2])] });
+      } else {
+        out.push({ id: "im-" + id, imId: id, src: imSrc(id), own: true, immich: true, n: n, fg: false, glass: false, portrait: portraitMeta(IM_META[id]) });
+      }
+    }
+    return out;
+  }
+  // width over height as the photo is seen (orientation 5 to 8 swaps Immich's numbers); 0 when Immich gave no size
+  function photoAspect(m) {
+    if (!m || !(+m.w > 0) || !(+m.h > 0)) return 0;
+    // w and h come from the app already turned by the EXIF orientation (Immich.metaOf): never turn them again
+    return +m.w / +m.h;
+  }
+  function photoNarrow(m) { var a = photoAspect(m); return a > 0 && a < PAIR_ASPECT; }
+  // A photo taller than wide, from what Immich says before it has loaded (width and height as shown: the app
+  // has already turned them by the EXIF orientation). The picture's own size decides once it is in.
+  function portraitMeta(m) {
+    if (!m || !(+m.w > 0) || !(+m.h > 0)) return false;
+    return +m.h > +m.w;   // already turned by the app (Immich.metaOf)
+  }
+  // the built-in scenes, your own (home.my_scenes) and the daily Bing photo when it is on
+  function builtInLib() {
+    var lib = BUILT_IN.concat(myScenes(HOME.my_scenes));
+    if (HOME.bing_daily_background === true && TV && TV.dailyBingPhoto) lib.push(BING_SCENE);
+    return lib;
+  }
+  // which scenes take turns now: the Immich album, or the built-in ones for a guest, with no album, or after
+  // the album's photos would not come
+  function sceneLibNow() {
+    IMMICH = IMMICH_SRC && !IM_FELL.on && !guestOn() ? IMMICH_SRC : null;
+    var lib = IMMICH ? immichScenes(IMMICH) : [];
+    if (!lib.length) { IMMICH = null; lib = builtInLib(); }
+    SCENE_LIB = lib;
+    var st = sceneState();
+    SCENES = st.order.filter(function (id) { return st.off.indexOf(id) < 0; }).map(sceneById).filter(Boolean);
+    if (!SCENES.length) SCENES = [SCENE_LIB[0]];
+    SUN_SYNC = typeof ST.sun_sync === "boolean" ? ST.sun_sync : !!HOME.sun_sync;
+    if (IMMICH) SUN_SYNC = false;   // following the sun picks among the built-in scenes, which are away
+  }
+  // The scenes again, in place: the page is not loaded again, so the focus, an open menu and the row stay.
+  // Used for a fresh pick of photos, a guest (built-in scenes) and back, and the fallback when no photo comes.
+  var sceneTick = null;
+  function sceneTicker() { if (!sceneTick && SCENES.length > 1) sceneTick = setInterval(nextScene, SCENE_MS); }
+  function rebuildScenes() {
+    var drawn = NIGHT && !LOOP && sceneEls.length > 0;
+    sceneLibNow();
+    if (!drawn) return;   // not drawn yet (or not the Night look): start() draws them as they are now
+    clearTimeout(preReadyTimer);
+    sceneEls.forEach(function (el, k) { unreadyScene(k); });
+    $("scenes").innerHTML = "";
+    buildScenes();
+    scene = 0; switching = false; pendingScene = -1;
+    showScene(0);
+    sceneTicker();
+    photoMetaLine();
+    if (zone === "photoinfo") renderPhotoInfo();
+  }
+  // a guest gets the built-in scenes (Immich.forPage gives a guest's page no album); switching back brings the album back
+  function photoSourceSync() {
+    var want = IMMICH_SRC && !IM_FELL.on && !guestOn() ? IMMICH_SRC : null;
+    if (want !== IMMICH) rebuildScenes();
+    // the page was opened for a guest, so config.js had no album: the app is asked, and a home with one starts again
+    else if (ON_TV && !IMMICH_SRC && !guestOn()) immichCheck();
+  }
+  // The album's photos did not come (no network and nothing in the app's cache yet): the built-in scenes
+  // instead of a black screen. The album is tried again after IM_RETRY_MS, when the home comes back.
+  function immichFellBack() {
+    if (!IMMICH || IM_FELL.on) return;
+    IM_FELL = { on: true, at: Date.now() };
+    rebuildScenes();
+  }
+  // A photo of the album did not come before any did: a few others are asked for at once, off screen. If
+  // none of them comes either, the album cannot be shown now (one slow photo alone does not count).
+  function immichPhotoFailed(s) {
+    if (IM_OK || !IMMICH || !s.immich || IM_BAD[s.id]) return;
+    IM_BAD[s.id] = true;
+    var need = Math.min(3, SCENES.length), bad = Object.keys(IM_BAD).length;
+    if (bad >= need) { immichFellBack(); return; }
+    SCENES.filter(function (x) { return x.immich && !IM_BAD[x.id] && !x.probed; }).slice(0, need - bad).forEach(function (x) {
+      x.probed = true;
+      var im = new Image();
+      im.onload = function () { IM_OK = true; };
+      im.onerror = function () { if (SCENES.indexOf(x) >= 0) immichPhotoFailed(x); };
+      im.src = x.src;
     });
   }
-  // On every refresh (the home coming back): the app says what it holds now. A new album, new photos, signing
-  // out, or a pick older than IMMICH_FRESH_MS starts the home again so the scenes follow.
+  // On every refresh (the home coming back): the app says what it holds now. A new album, new photos or
+  // signing out start the home again, as config.js has the new list. A pick older than IMMICH_FRESH_MS is
+  // made again in place (the same album, another 60 photos), and an album that fell back is tried again.
   function immichCheck() {
-    if (!ON_TV || IMMICH_CHECKING || OFFLINE) return;
+    if (!ON_TV || IMMICH_CHECKING || OFFLINE || IM_HIDING) return;
     IMMICH_CHECKING = true;
     api("GET", "/api/immich").then(function (j) {
       IMMICH_CHECKING = false;
-      var im = j && j.immich, now = im && im.album && im.count ? String(im.sig) : "", had = IMMICH ? String(IMMICH.sig) : "";
-      if (now !== had || (IMMICH && Date.now() - IMMICH_AT > IMMICH_FRESH_MS)) restart();
+      if (IM_HIDING) return;
+      var im = j && j.immich, now = im && im.album && im.count ? String(im.sig) : "", had = IMMICH_SRC ? String(IMMICH_SRC.sig) : "";
+      // a guest's config.js never has the album (Immich.forPage): starting again would only bring the same page back
+      if (now !== had && !(guestOn() && !IMMICH_SRC)) { restart(); return; }
+      if (IM_FELL.on) {
+        if (Date.now() - IM_FELL.at < IM_RETRY_MS) return;
+        IM_FELL = { on: false, at: 0 }; IM_OK = false; IM_BAD = {}; IMMICH_AT = Date.now();
+        rebuildScenes();
+        return;
+      }
+      if (IMMICH && Date.now() - IMMICH_AT > IMMICH_FRESH_MS) { IMMICH_AT = Date.now(); rebuildScenes(); }
     }, function () { IMMICH_CHECKING = false; });
+  }
+
+  // ---------------- what an Immich photo shows: a line near the lower edge, and Photo information ----------------
+  // The place and the day the photo was taken, as Immich has them (never the coordinates): "Copenhagen,
+  // Denmark · 14 July 2023". A part Immich does not know is left out, with no separator left hanging.
+  function photoMetaOf(s) { return s && s.immich && s.imId ? IM_META[s.imId] || null : null; }
+  function photoPlace(m) {
+    if (!m) return "";
+    var parts = [];
+    var first = String(m.city || m.state || "").trim(), country = String(m.country || "").trim();
+    if (first) parts.push(first);
+    if (country && country !== first) parts.push(country);
+    return parts.join(", ");
+  }
+  function photoDate(m) {
+    if (!m || !m.date) return "";
+    var d = new Date(m.date);
+    if (isNaN(d.getTime())) return "";
+    var loc = window.I18N && I18N.locale ? I18N.locale() : undefined, o = { day: "numeric", month: "long", year: "numeric" };
+    // the day where it was taken (Immich keeps the time zone apart); a zone the browser does not know: its own
+    if (m.tz) { try { return d.toLocaleDateString(loc, Object.assign({ timeZone: String(m.tz) }, o)); } catch (e) {} }
+    try { return d.toLocaleDateString(loc, o); } catch (e) { return d.toDateString(); }
+  }
+  function photoLine(m) { return [photoPlace(m), photoDate(m)].filter(function (x) { return !!x; }).join(" · "); }
+  // Two photos side by side: "left  ·  right" (the wider gap keeps the two apart). Too long for the line, each
+  // keeps only its first place name and its year: "Copenhagen · 2023  ·  Italy". A side with nothing is left out.
+  var PAIR_LINE_MAX = 64, PAIR_SEP = "  ·  ";
+  function pairLine(s) {
+    var ms = s.pair.map(function (id) { return IM_META[id] || null; });
+    var full = ms.map(photoLine).filter(function (x) { return !!x; });
+    if (full.join(PAIR_SEP).length <= PAIR_LINE_MAX) return full.join(PAIR_SEP);
+    return ms.map(function (m) {
+      if (!m) return "";
+      var place = String(m.city || m.state || m.country || "").trim(), d = m.date ? new Date(m.date) : null;
+      var year = d && !isNaN(d.getTime()) ? String(d.getFullYear()) : "";
+      return [place, year].filter(function (x) { return !!x; }).join(" · ");
+    }).filter(function (x) { return !!x; }).join(PAIR_SEP);
+  }
+  // the line under the scene on screen now (Home settings, Backgrounds, Show place and date: on by default)
+  function photoMetaLine() {
+    var el = $("photo-meta");
+    if (!el) {
+      if (!IMMICH_SRC) return;
+      el = document.createElement("div");
+      el.id = "photo-meta"; el.className = "photo-meta"; el.setAttribute("aria-hidden", "true");
+      document.body.appendChild(el);
+    }
+    var s = SCENES[scene], show = PHOTO_META_LINE && IMMICH && NIGHT && !LOOP && !designBackground();
+    var text = !show ? "" : s && s.pair ? pairLine(s) : photoLine(photoMetaOf(s));
+    el.textContent = text;
+    el.classList.toggle("on", !!text);
   }
 
   // Your own scenes (home.my_scenes in config.json), made with tools/make-scene.py: the photo, glass
@@ -1640,6 +1820,8 @@
     return out;
   }
   function sceneClass(s) { return s.own ? "own" : s.mine ? "mine" : s.id; }
+  // a scene's name, as Home settings, Look lists it
+  function sceneLabel(sc) { return sc.dailyBing ? t("scene_bing_daily") : sc.own ? t("scene_photo", { n: sc.n }) : sc.mine ? sc.name || t("scene_mine", { n: sc.n }) : t("scene_" + sc.id); }
 
   // The household's own photos (Home settings, "Your photos") are scenes too, with no cut-out and
   // no glass copy: the clock's fill is the photo itself, frosted in app.css (.s-own).
@@ -1686,8 +1868,14 @@
     var box = $("scenes");
     sceneEls = SCENES.map(function (s) {
       var el = document.createElement("div");
-      el.className = "scene s-" + sceneClass(s);
-      el.innerHTML = '<img class="sbg" alt="">' + (s.video ? '<video class="svid" muted loop playsinline preload="none"></video>' : "") +
+      el.className = "scene s-" + sceneClass(s) + (s.pair ? " pair" : s.immich && s.portrait ? " portrait" : "");
+      // an Immich photo may be taller than wide: shown whole over a blurred copy of itself (sblur, not on a
+      // lighter home, which gets a dark backdrop instead), never cropped to the screen. Two narrow photos
+      // share a scene instead (s.pair): .sbg the left one, .sbg2 the right one, each filling its half.
+      if (s.imId) el.setAttribute("data-asset", s.pair ? s.pair.join(",") : s.imId);
+      if (s.pair) el.setAttribute("data-pair", "1");
+      el.innerHTML = (s.immich ? '<img class="sblur" alt="">' : "") + '<img class="sbg" alt="">' + (s.pair ? '<img class="sbg2" alt="">' : "") +
+        (s.video ? '<video class="svid" muted loop playsinline preload="none"></video>' : "") +
         '<div class="shade"></div><div class="gclock"></div>' +
         (s.water ? '<div class="gclock under"></div>' : "") + (s.fg ? '<img class="fg" alt="">' : "");
       if (s.mine) {   // your own scene: its clock from config.json (app.css, "your own scenes")
@@ -1696,7 +1884,8 @@
         el.style.setProperty("--my-size", s.size * 100 + "vh");
         el.style.setProperty("--my-weight", s.weight);
       }
-      watchImage(el.querySelector(".sbg"), s, true);
+      if (s.pair) { watchHalf(el.querySelector(".sbg"), s, 0); watchHalf(el.querySelector(".sbg2"), s, 1); }
+      else watchImage(el.querySelector(".sbg"), s, true);
       var fg = el.querySelector(".fg");
       if (fg) watchImage(fg, s, false);
       box.appendChild(el);
@@ -1715,6 +1904,8 @@
       var src = img.getAttribute("src");
       if (!src) return;
       if (s.mine) { if (isPhoto) lostScene(s); else img.style.display = "none"; return; }
+      if (isPhoto && s.immich) immichPhotoFailed(s);   // none of the album's photos come: the built-in scenes
+      if (!img.getAttribute("src")) return;   // the scenes were drawn again meanwhile
       var tries = parseInt(img.dataset.tries || "0", 10);
       if (tries < RETRY_MS.length) {
         setTimeout(function () {
@@ -1728,24 +1919,94 @@
         if (isPhoto && SCENES[scene] === s && SCENES.length > 1) showScene(nextFrom(scene));
       }
     };
-    img.onload = function () { img.removeAttribute("data-tries"); };   // old webOS throws on deleting from dataset (#150)
+    img.onload = function () {
+      img.removeAttribute("data-tries");   // old webOS throws on deleting from dataset (#150)
+      if (isPhoto && s.immich) { IM_OK = true; photoShape(img, s); }
+    };
+  }
+  // One half of two photos side by side (k 0 the left, 1 the right). A half that does not come leaves the
+  // other alone, as a single photo (over its blurred copy when it is a portrait), with no retry of its own.
+  function watchHalf(img, s, k) {
+    img.onerror = function () {
+      if (!img.getAttribute("src") || !s.pair) return;
+      pairSingle(s, 1 - k);
+    };
+    img.onload = function () {
+      img.removeAttribute("data-tries");
+      if (!s.pair) return;
+      IM_OK = true;
+      var w = img.naturalWidth, h = img.naturalHeight, el = img.parentNode;
+      if (w > 0 && h > 0) s.ratios[k] = w / h;
+      if (el && el.dataset.hm) drawClocks(el, s, el.dataset.hm);   // the glass follows each photo where it really is
+    };
+  }
+  // Two photos side by side become a single one, the photo at keep (0 the left, 1 the right): the other did not
+  // come, or was hidden from this TV. Done in place, so the scene keeps its turn and the one on screen stays.
+  function pairSingle(s, keep) {
+    if (!s || !s.pair) return;
+    var id = s.pair[keep], src = s.srcs[keep], i = SCENES.indexOf(s), el = i >= 0 ? sceneEls[i] : null;
+    s.imId = id; s.src = src; s.pair = null; s.srcs = null; s.ratios = null; s.ratio = 0;
+    s.portrait = portraitMeta(IM_META[id]);
+    if (!el) return;
+    var kept = el.querySelector(keep ? ".sbg2" : ".sbg"), gone = el.querySelector(keep ? ".sbg" : ".sbg2");
+    if (gone) { gone.onload = null; gone.onerror = null; gone.removeAttribute("src"); gone.parentNode.removeChild(gone); }
+    if (kept) { kept.className = "sbg"; watchImage(kept, s, true); }
+    el.classList.remove("pair"); el.removeAttribute("data-pair"); el.setAttribute("data-asset", id);
+    el.classList.toggle("portrait", !!s.portrait);
+    if (kept && kept.complete && kept.naturalWidth > 0) photoShape(kept, s);
+    if (s.portrait && el.classList.contains("ready")) blurCopy(el, s);
+    if (el.dataset.hm) drawClocks(el, s, el.dataset.hm);
+    if (SCENES[scene] === s) photoMetaLine();
+  }
+
+  // A portrait Immich photo's backdrop: the same picture, blurred and dimmed behind it (app.css .portrait). A
+  // lighter home (LIGHTER, a low-end TV) skips the copy and its blur: the photo sits on a dark backdrop.
+  function blurCopy(el, s) {
+    var b = el.querySelector(".sblur");
+    if (b && s.src && !LIGHTER && b.getAttribute("src") !== s.src) b.src = s.src;
+  }
+  // The picture is in: its own size says whether it is a portrait (Immich's numbers may be missing or turned).
+  // A change redraws the clock's glass, which follows the photo where it really is.
+  function photoShape(img, s) {
+    var w = img.naturalWidth, h = img.naturalHeight;
+    if (!(w > 0 && h > 0)) return;
+    var tall = h > w, el = img.parentNode;
+    s.ratio = w / h;
+    if (tall === !!s.portrait && el && el.classList.contains("portrait") === tall) return;
+    s.portrait = tall;
+    if (!el) return;
+    el.classList.toggle("portrait", tall);
+    if (tall) blurCopy(el, s);
+    if (el.dataset.hm) drawClocks(el, s, el.dataset.hm);
   }
 
   /** The scene's photo is in and drawable. */
+  // Two photos side by side: both (.sbg and .sbg2) must be in.
   function photoIn(el) {
-    var img = el.querySelector(".sbg");
-    return !!img && img.complete && img.naturalWidth > 0;
+    var img = el.querySelector(".sbg"), two = el.querySelector(".sbg2");
+    return !!img && img.complete && img.naturalWidth > 0 && (!two || (two.complete && two.naturalWidth > 0));
   }
 
   // Resolves once the scene's photo is in (or failed, or 8 s passed): a fade only starts when there
-  // is something to fade to, instead of a black scene while the photo is still on its way.
+  // is something to fade to, instead of a black scene while the photo is still on its way. Two photos side
+  // by side wait for both, decoded too, so neither half pops in after the fade has started.
   function sceneLoaded(el, ms) {
-    var img = el.querySelector(".sbg");
-    if (!img || (img.complete && img.naturalWidth > 0)) return Promise.resolve();
+    var two = el.querySelector(".sbg2");
+    var one = function (img) {
+      if (!img || (img.complete && img.naturalWidth > 0)) return Promise.resolve();
+      return new Promise(function (done) {
+        var fin = function () { img.removeEventListener("load", fin); img.removeEventListener("error", fin); done(); };
+        img.addEventListener("load", fin); img.addEventListener("error", fin);
+      });
+    };
+    var dec = function (img) { return img && img.decode && img.getAttribute("src") ? img.decode().catch(function () {}) : Promise.resolve(); };
+    var imgs = [el.querySelector(".sbg")].concat(two ? [two] : []);
+    var all = Promise.all(imgs.map(one));
+    if (two) all = all.then(function () { return Promise.all(imgs.map(function (img) { return img.parentNode === el ? dec(img) : null; })); });
+    if (!two && (!imgs[0] || (imgs[0].complete && imgs[0].naturalWidth > 0))) return Promise.resolve();
     return new Promise(function (done) {
       var t = setTimeout(done, ms);
-      var fin = function () { clearTimeout(t); img.removeEventListener("load", fin); img.removeEventListener("error", fin); done(); };
-      img.addEventListener("load", fin); img.addEventListener("error", fin);
+      all.then(function () { clearTimeout(t); done(); });
     });
   }
 
@@ -1808,6 +2069,8 @@
         sbg.src = hi;
       } else sbg.src = bgPath(s.photo, ".jpg", true);
       if (s.fg) el.querySelector(".fg").src = bgPath(s.photo + "-fg", ".webp", !s.mine);
+      if (s.pair) { var sbg2 = el.querySelector(".sbg2"); if (sbg2) sbg2.src = s.srcs[1]; }
+      else if (s.immich && s.portrait) blurCopy(el, s);
       el.classList.add("ready");
       // decoded now, while the scene waits at opacity 0, rather than when its fade starts
       Array.prototype.forEach.call(el.querySelectorAll("img"), function (img) { if (img.decode && img.src) img.decode().catch(function () {}); });
@@ -1841,6 +2104,22 @@
     image.src = url;
   }
 
+  // The clock's glass over two photos side by side: each photo as it lies in its half (app.css .scene.pair:
+  // object-fit cover, 40% from the top), one background layer each. Where a photo is cropped sideways its
+  // layer reaches past the gap a little; the glass is frosted, so that does not show.
+  function pairFill(f, s, ex, ey) {
+    var W = innerWidth, H = innerHeight, gap = PAIR_GAP_REM * W / 120, half = (W - gap) / 2;
+    var size = [], pos = [];
+    for (var k = 0; k < 2; k++) {
+      var r = s.ratios && s.ratios[k] > 0 ? s.ratios[k] : 0.75;
+      var w = Math.max(half, H * r), h = w / r;
+      size.push(w + "px " + h + "px");
+      pos.push((k * (half + gap) + (half - w) / 2 - ex) + "px " + ((H - h) * 0.4 - ey) + "px");
+    }
+    f.style.backgroundImage = cssUrl(s.srcs[0]) + ", " + cssUrl(s.srcs[1]);
+    f.style.backgroundSize = size.join(", ");
+    f.style.backgroundPosition = pos.join(", ");
+  }
   function drawClocks(el, s, hm) {
     if (!hm) return;
     el.dataset.hm = hm;
@@ -1863,6 +2142,12 @@
         f.style.backgroundImage = s.src ? cssUrl(s.src) : "url(backgrounds/" + s.photo + (s.glass ? "-glass" : "") + ".jpg)";
         f.style.backgroundPosition = -ex + "px " + -ey + "px";
       }
+      if (s.immich && s.portrait && s.ratio > 0) {
+        var pw = innerHeight * s.ratio;
+        f.style.backgroundSize = pw + "px 100vh";
+        f.style.backgroundPosition = ((innerWidth - pw) / 2 - ex) + "px " + -ey + "px";
+      }
+      if (s.pair) pairFill(f, s, ex, ey);
       // a design moves and sizes the clock and may set its own background: design.js lines the
       // glass up again from where the digits really are
       if (typeof CouchDesign !== "undefined" && CouchDesign.on()) CouchDesign.fill(c, f, s, CLOCK_LIQUID);
@@ -2290,7 +2575,7 @@
   // for a YouTube video ("HBO Max · S1 E3", "YouTube · Live")
   function loopSub(it) {
     var live = it.live === true || it.kind === "live";
-    var what = live ? t("live_card") : it.kind === "video" ? t("video_card") :
+    var what = live ? t("live_card") : it.kind === "video" ? t("video_card") : it.source === "plex" ? plexBits(it).slice(0, 2).join(" · ") :
       it.season && it.episode ? "S" + it.season + " E" + it.episode : (it.episode_title || "");
     return [it.app && it.app.name, what].filter(Boolean).join(" · ");
   }
@@ -2422,7 +2707,8 @@
     if (switching) return;   // a fade is waiting for its photo: the next tick comes round
     var prev = scene, s = SCENES[i], el = sceneEls[i];
     readyScene(i);
-    if (prev === i) { swapScene(i, prev); return; }
+    // two photos side by side come on together, also as the first scene (neither half pops in after the other)
+    if (prev === i && !(s && s.pair && !photoIn(el))) { swapScene(i, prev); return; }
     switching = true; pendingScene = i;
     sceneLoaded(el, 8000).then(function () {
       switching = false; pendingScene = -1;
@@ -2452,6 +2738,7 @@
       date.classList.remove("swap");
       fitDate();
       placeMood();
+      photoMetaLine();   // an Immich photo's place and date, near the lower edge
     }, 600);
     sceneEls[i].classList.remove("out");
     sceneEls[i].classList.add("on");
@@ -2766,7 +3053,7 @@
 
   function applySunSync() {
     // the clock ticks before buildScenes() has made the scenes: wait for them (sun_sync on in config.json)
-    if (!NIGHT || !SUN_SYNC || !SCENES.length || sceneEls.length !== SCENES.length || !sceneMayChange()) return;
+    if (!NIGHT || !SUN_SYNC || !SCENES.length || sceneEls.length !== SCENES.length || zone === "photoinfo" || !sceneMayChange()) return;
     var targetId = sunTargetScene();
     var idx = SCENES.map(function (s) { return s.id; }).indexOf(targetId);
     if (idx >= 0 && idx !== scene) {
@@ -2788,6 +3075,8 @@
   function nextScene() {
     if (designBackground()) return;
     if (sceneEls[scene] && (!sceneEls[scene].classList.contains("ready") || sceneEls[scene].dataset.nopics)) readyScene(scene);   // a design's background just went
+    // Photo information is about the photo on screen: it stays while the panel is open
+    if (SCENES.length < 2 || zone === "photoinfo") return;
     if (zone !== "settings" && active() && sceneMayChange()) {
       if (SUN_SYNC) applySunSync();
       else showScene(nextFrom(scene));
@@ -3414,11 +3703,12 @@
       $("shelf-section").classList.toggle("empty", !anyone && !on);
       $("shelf-section").classList.toggle("kw-empty", !anyone);
       $("np-slot").classList.toggle("on", on);
-      if (KW_ON && !data.shows.length && !CARDS.length) {   // renderShelf's empty line, never over custom cards
+      if (KW_ON && !data.shows.length && !CARDS.length && !plexRelink()) {   // renderShelf's empty line, never over custom cards or the Plex line
         var track = $("shelf");
         if (track) {
           var name = (PEOPLE[whoIndex()] && PEOPLE[whoIndex()].name) || "";
-          track.innerHTML = on ? "" : ('<p class="shelf-none">' + esc(peopleCount() < 2 ? t("nothing_yet") : t("nothing_for", { name: name })) + "</p>");
+          track.innerHTML = on ? "" : KW_WAIT ? '<p class="shelf-none shelf-wait" aria-busy="true"></p>'
+            : ('<p class="shelf-none">' + esc(peopleCount() < 2 ? t("nothing_yet") : t("nothing_for", { name: name })) + "</p>");
         }
       }
       var stEl = $("shelf-title");
@@ -4123,6 +4413,17 @@
   // the home's own quick buttons this TV can do; quickCan: one button this TV can do (the Quick buttons
   // widget leaves out the rest)
   function quickVisible() { return QUICK.filter(quickCan); }
+  // home.dock_classic off, in the Night look with no design on: Settings leaves the dock for the top right,
+  // with Photo information (i) beside it, and the moon (Sleep timer) is not shown there (it is in Home
+  // settings, This TV). A design keeps its own layout and the gear tile, as before.
+  function topGear() { return !DOCK_CLASSIC && NIGHT && !(typeof CouchDesign !== "undefined" && CouchDesign.on()); }
+  // the buttons at the top right, in order: the quick buttons, then Photo information and Settings
+  function quickShown() {
+    var v = quickVisible();
+    if (!topGear()) return v;
+    // new layout: the sleep timer and the look switch live in Home settings, not at the top right
+    return v.filter(function (q) { return q !== "sleep" && q !== "look"; }).concat(["photoinfo", "settings"]);
+  }
   function quickCan(q) {
     {
       if (q === "sleep") return !OFFLINE || nativeSleep();
@@ -4140,7 +4441,7 @@
       return false;
     }
   }
-  function hasQuick() { return quickVisible().length > 0 && !designHides("quick"); }
+  function hasQuick() { return quickShown().length > 0 && !designHides("quick"); }
   // a part a design hides is out of the remote's way too: focus never lands on something you cannot see
   function designHides(part) { return typeof CouchDesign !== "undefined" && CouchDesign.on() && CouchDesign.hides(part); }
   function shelfReach() { return shelfEls.length > 0 && !designHides("keep_watching"); }
@@ -4154,7 +4455,7 @@
   }
   function renderQuick() {
     quickReady = true;
-    var box = $("qbtns"), vis = quickVisible(), key = vis.join(",");
+    var box = $("qbtns"), vis = quickShown(), key = vis.join(",");
     if (box.getAttribute("data-k") !== key) {
       box.innerHTML = vis.map(function (q) { return '<span class="qbtn" id="q-' + q + '"></span>'; }).join("");
       box.setAttribute("data-k", key);
@@ -4198,6 +4499,13 @@
       } else if (q === "reminder") {
         el.innerHTML = ICONS.reminder + "<span>" + esc(t("quick_reminder")) + "</span>";
         el.setAttribute("aria-label", t("quick_reminder"));
+      } else if (q === "photoinfo") {
+        el.innerHTML = ICONS.info + "<span>" + esc(t("photo_info")) + "</span>";
+        el.setAttribute("aria-label", t("photo_info"));
+      } else if (q === "settings") {
+        // the update dot the gear tile had comes along to the top right
+        el.innerHTML = ICONS.gear + "<span>" + esc(t("settings")) + "</span>" + (updReady() ? '<i class="dot" aria-label="' + esc(t("upd_gear", { v: UPD.latest, c: UPD.current || "" })) + '"></i>' : "");
+        el.setAttribute("aria-label", t("settings"));
       }
     });
     var sv = $("q-screensaver");   // an icon only look (Night) still says what it is, to the eye and to a screen reader
@@ -4240,6 +4548,14 @@
   }
   function setSleep(minutes) {
     closeMenu();
+    applySleep(minutes);
+  }
+  // the next choice after m minutes left: the first longer one, or Off after 90
+  function nextSleep(m) {
+    for (var i = 0; i < SLEEP_CHOICES.length; i++) if (SLEEP_CHOICES[i] > m) return SLEEP_CHOICES[i];
+    return 0;
+  }
+  function applySleep(minutes) {
     if (OFFLINE && TV && TV.setSleepTimer) {   // no bridge: the launcher keeps the timer itself; with one, the bridge does
       try { TV.setSleepTimer(minutes); } catch (e) {}
     }
@@ -4507,8 +4823,10 @@
     if (!ok) { SET.msg = t("no_screensaver"); renderSettings(); }
   }
   function quickAction(one) {
-    var q = one || quickVisible()[qi];
+    var q = one || quickShown()[qi];
     if (q === "sleep") openMenu();
+    else if (q === "photoinfo") openPhotoInfo();
+    else if (q === "settings") openGear();
     else if (q === "picture") togglePicture();
     else if (q === "look") toggleLook();
     else if (q === "soundscape") cycleSoundscape();
@@ -4520,6 +4838,187 @@
     else if (q === "bluetooth" || q === "network") openSettingsScreen(q);
     else if (q === "tvsettings") openTvSettings();
     else if (q === "reminder") openReminders();
+  }
+
+  // Photo information (the i at the top right, home.dock_classic off; docs/SPEC-GAP-ANALYSIS.md 1.3). A card
+  // under the button about the photo on screen right now (SCENES[scene], never the one readied for the next
+  // turn): where and when it was taken, the album, the camera, the lens and its size, as Immich has them. Next
+  // photo, and for an Immich photo Hide from this TV (a list on this TV only, Immich is never changed). The
+  // photos wait while it is open; Back closes it and puts the focus back where it was. A built-in scene shows
+  // its name. A page part that sets window.CouchPhotoInfo.open (and returns anything but false) still takes over.
+  var PI = { i: 0, back: null, s: null, msg: "" };
+  var PI_HIDE_ICON = '<svg viewBox="0 0 24 24"><path d="M3.5 12s3-6 8.5-6 8.5 6 8.5 6-3 6-8.5 6-8.5-6-8.5-6z"/><circle cx="12" cy="12" r="2.6"/><path d="M4.5 4.5l15 15"/></svg>';
+  function openPhotoInfo() {
+    var P = window.CouchPhotoInfo;
+    if (P && typeof P.open === "function") {
+      try { if (P.open() !== false) return; } catch (e) {}
+    }
+    // the Loop look's clip and a design's own background are no photo to tell about
+    if (!NIGHT || LOOP || designBackground() || !SCENES[scene]) { note(t("pi_none")); return; }
+    if (zone !== "photoinfo") PI.back = homeSpot();
+    PI.s = SCENES[scene]; PI.i = 0; PI.msg = "";
+    zone = "photoinfo";
+    renderPhotoInfo();
+  }
+  function piActions() {
+    var s = PI.s, out = [];
+    if (SCENES.length > 1) out.push({ act: "next", ic: ICONS.next, ti: t(s && s.immich ? "pi_next" : "pi_next_scene") });
+    // two photos side by side: Hide offers each one
+    if (s && s.immich && s.pair && ON_TV) {
+      out.push({ act: "hide", id: s.pair[0], ic: PI_HIDE_ICON, ti: t("pi_hide_left"), sub: t("pi_hide_sub") });
+      out.push({ act: "hide", id: s.pair[1], ic: PI_HIDE_ICON, ti: t("pi_hide_right"), sub: t("pi_hide_sub") });
+    } else if (s && s.immich && s.imId && ON_TV) out.push({ act: "hide", id: s.imId, ic: PI_HIDE_ICON, ti: t("pi_hide"), sub: t("pi_hide_sub") });
+    return out;
+  }
+  // What Photo information lists about one photo, below its place and date
+  function piRows(m) {
+    var rows = [];
+    if (IMMICH && IMMICH.album) rows.push([t("pi_album"), m.album || IMMICH.album]);
+    else if (m.album) rows.push([t("pi_album"), m.album]);
+    if (piCamera(m)) rows.push([t("pi_camera"), piCamera(m)]);
+    if (m.lens) rows.push([t("pi_lens"), String(m.lens)]);
+    if (piSize(m)) rows.push([t("pi_size"), piSize(m)]);
+    return rows;
+  }
+  function piDl(rows, cls, side) {
+    return rows.length ? '<dl class="pi-rows' + (cls ? " " + cls : "") + '"' + (side ? ' data-side="' + side + '"' : "") + ">" +
+      rows.map(function (r) { return "<div" + (r[2] ? ' class="' + r[2] + '"' : "") + "><dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>"; }).join("") + "</dl>" : "";
+  }
+  // the camera as one line: "Apple iPhone 14 Pro" (a model that already starts with the make keeps it once)
+  function piCamera(m) {
+    var make = String(m.make || "").trim(), model = String(m.model || "").trim();
+    if (make && model && model.toLowerCase().indexOf(make.toLowerCase()) === 0) return model;
+    return [make, model].filter(function (x) { return !!x; }).join(" ");
+  }
+  function piSize(m) {
+    var w = +m.w, h = +m.h;
+    if (!(w > 0 && h > 0)) return "";
+    return w + " × " + h;   // already as shown (Immich.metaOf turns them)
+  }
+  function renderPhotoInfo() {
+    var pop = $("photo-info");
+    if (!pop) {
+      pop = document.createElement("div");
+      pop.id = "photo-info"; pop.className = "gear-pop photo-info"; pop.setAttribute("role", "dialog");
+      document.body.appendChild(pop);
+    }
+    var s = PI.s, m = photoMetaOf(s) || {}, acts = piActions();
+    if (PI.i >= acts.length) PI.i = acts.length - 1;
+    var head, sub = "", body = "";
+    if (s && s.immich && s.pair) {
+      // two photos side by side: each with its place and date, then what else Immich knows, left then right
+      head = t("pi_two_photos");
+      body = s.pair.map(function (id, k) {
+        var pm = IM_META[id] || null, first = [t(k ? "pi_right" : "pi_left"), pm ? photoLine(pm) || t("pi_photo") : t("pi_nothing"), "pi-side-h"];
+        return piDl([first].concat(piRows(pm || {})), "pi-side", k ? "right" : "left");
+      }).join("");
+    } else if (s && s.immich) {
+      head = photoPlace(m) || t("pi_photo");
+      sub = photoDate(m);
+      body = piDl(piRows(m));
+      if (!photoMetaOf(s)) sub = t("pi_nothing");
+    } else {
+      head = s ? sceneLabel(s) : "";
+      sub = t("pi_builtin");
+    }
+    pop.setAttribute("data-asset", s && s.pair ? s.pair.join(",") : s && s.imId ? s.imId : "");
+    if (s && s.pair) pop.setAttribute("data-pair", "1"); else pop.removeAttribute("data-pair");
+    pop.setAttribute("data-scene", s ? s.id : "");
+    pop.innerHTML = '<div class="ask-h"><b>' + esc(head) + "</b>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</div>" + body +
+      acts.map(function (it, i) {
+        return '<div class="grow' + (i === PI.i ? " focus" : "") + '" role="menuitem" data-act="' + it.act + '"' + (it.id ? ' data-id="' + esc(it.id) + '"' : "") + "><i>" + it.ic + "</i><span><b>" + esc(it.ti) +
+          "</b>" + (it.sub ? "<small>" + esc(it.sub) + "</small>" : "") + "</span></div>";
+      }).join("") +
+      (PI.msg ? '<p class="pi-msg">' + esc(PI.msg) + "</p>" : "");
+    pop.classList.add("on");
+    document.documentElement.classList.add("gearing");
+    // under the i at the top right, kept inside the screen's safe area
+    var rem = innerWidth / 120, btn = $("q-photoinfo"), w = pop.offsetWidth;
+    if (btn) {
+      var b = btn.getBoundingClientRect();
+      pop.style.left = Math.max(5 * rem, Math.min(innerWidth - w - 5 * rem, b.right - w)) + "px";
+      pop.style.top = (b.bottom + 1.25 * rem) + "px";
+    } else { pop.style.left = (innerWidth - w - 5 * rem) + "px"; pop.style.top = 9 * rem + "px"; }
+    if (btn) btn.classList.add("focus");   // the i the card belongs to
+  }
+  function closePhotoInfo() {
+    var pop = $("photo-info");
+    if (pop) pop.classList.remove("on");
+    document.documentElement.classList.remove("gearing");
+    if (zone !== "photoinfo") return;
+    zone = "grid";
+    var p = PI.back;
+    PI.back = null; PI.s = null;
+    if (!toHomeSpot(p)) startFocus();   // the i at the top right only shows with home.dock_classic off
+  }
+  function piMove(dy) {
+    var n = piActions().length;
+    if (!dy || !n) return;
+    PI.i = Math.max(0, Math.min(n - 1, PI.i + dy));
+    renderPhotoInfo();
+  }
+  // Next photo: the scene after this one, and the card follows it once it is on screen
+  function piNext() {
+    if (SCENES.length < 2 || switching) return;
+    var to = nextFrom(scene);
+    if (to === scene) return;
+    showScene(to);
+    PI.msg = "";
+    piFollow(to, 0);
+  }
+  function piFollow(to, n) {
+    setTimeout(function () {
+      if (zone !== "photoinfo") return;
+      if (scene === to && !switching) { PI.s = SCENES[scene]; renderPhotoInfo(); return; }
+      if (switching && n < 40) { piFollow(to, n + 1); return; }
+      PI.s = SCENES[scene]; renderPhotoInfo();   // that one did not come: the card is about what is on screen
+    }, 250);
+  }
+  // Hide from this TV: the app adds the photo to this TV's own list (POST /api/immich/hide), and the home
+  // moves on to the next photo. The scene leaves the turns here at once; the album's sig changes in the app,
+  // which this page takes as its own so the home does not start again for it.
+  // Two photos side by side: hiding one leaves the other as a single photo in the same scene (pairSingle).
+  function piHide(which) {
+    var s = PI.s, id = which || (s && s.imId);
+    if (!s || !s.immich || !id || IM_HIDING) return;
+    var side = s.pair ? s.pair.indexOf(id) : -1;
+    if (s.pair && side < 0) return;
+    IM_HIDING = true;
+    api("POST", "/api/immich/hide", { id: id }).then(function () {
+      return api("GET", "/api/immich").then(function (j) {
+        var im = j && j.immich;
+        if (IMMICH_SRC && im && im.sig != null && im.album && im.count) {
+          IMMICH_SRC.sig = im.sig;
+          IMMICH_SRC.photos = (IMMICH_SRC.photos || []).filter(function (x) { return x !== id; });
+        }
+      }, function () {});
+    }).then(function () {
+      IM_HIDING = false;
+      if (side >= 0 && s.pair) {
+        pairSingle(s, 1 - side);   // the other photo stays, alone
+        if (zone !== "photoinfo") return;
+        PI.msg = t("pi_hidden"); PI.i = 0;
+        renderPhotoInfo();
+        return;
+      }
+      var wasOn = SCENES[scene] === s;
+      lostScene(s);   // out of the turns; the one on screen moves on to the next
+      if (zone !== "photoinfo") return;
+      PI.msg = t("pi_hidden");
+      if (wasOn) piFollow(pendingScene >= 0 ? pendingScene : scene, 0);
+      else { PI.s = SCENES[scene]; renderPhotoInfo(); }
+    }, function (e) {
+      IM_HIDING = false;
+      if (zone !== "photoinfo") return;
+      PI.msg = (e && e.message) || t("bg_app_no_answer");
+      renderPhotoInfo();
+    });
+  }
+  function piOk() {
+    var it = piActions()[PI.i];
+    if (!it) return;
+    if (it.act === "next") piNext();
+    else if (it.act === "hide") piHide(it.id);
   }
 
   // ---------------- reminders (reminders.js): said into the remote's mic, kept on this TV ----------------
@@ -4582,10 +5081,66 @@
   function subtitle(it) {
     var parts = [];
     if (it.app && it.app.name) parts.push(it.app.name);
+    if (it.source === "plex") return parts.concat(plexBits(it, ", ")).join("  ·  ");
     if (it.kind === "video") parts.push(t("video_card"));   // a YouTube video: no season, episode or picture
     if (it.season && it.episode) parts.push("S" + it.season + ", E" + it.episode);
     if (it.episode_title) parts.push(it.episode_title);
     return parts.join("  ·  ");
+  }
+  // ---- Plex cards (docs/SPEC-GAP-ANALYSIS.md 1.4, contract C2): the on-TV app's own Plex list for the
+  // person watching. "next" is the next episode, not started: it says so and has no bar. A film says Film,
+  // an episode its season and episode. The time left comes from remaining_ms. Every word goes through t().
+  var PLEX_PKG = "com.plexapp.android";
+  function isPlex(it) { return !!it && it.source === "plex"; }
+  function plexLeft(ms) {
+    var m = Math.round((Number(ms) || 0) / 60000);
+    if (m < 1) return t("plex_left_soon");
+    if (m < 60) return t("plex_left_m", { m: m });
+    var h = Math.floor(m / 60); m = m % 60;
+    return m ? t("plex_left_hm", { h: h, m: m }) : t("plex_left_h", { h: h });
+  }
+  // the words after the app's name: "Next episode", "S2, E5", the episode's name, "Film", "40 min left"
+  function plexBits(it, sep) {
+    var out = [], next = it.kind === "next";
+    if (next) out.push(t("plex_next_ep"));
+    if (it.media_type === "movie") out.push(t("plex_movie"));
+    else if (it.season && it.episode) out.push("S" + it.season + (sep || " ") + "E" + it.episode);
+    if (it.media_type !== "movie" && it.episode_title) out.push(it.episode_title);
+    if (!next && it.remaining_ms > 0) out.push(plexLeft(it.remaining_ms));
+    return out;
+  }
+  // a Plex card's classes: plex, next (not started), stale (the server is not answering)
+  function plexCls(it) { return isPlex(it) ? " plex" + (it.kind === "next" ? " next" : "") + (plexStale(it) ? " stale" : "") : ""; }
+  // the bar under a card: none for a next episode (nothing of it watched yet)
+  function barOf(it) { return it && it.kind !== "next" && it.progress > 0 ? Math.min(1, it.progress) : 0; }
+  // Plex first, then the person's own history for other apps; Plex's own history cards go when Plex has items (D11)
+  function plexFirst(list) {
+    var px = list.filter(isPlex);
+    if (!px.length) return list;
+    return px.concat(list.filter(function (it) { return !isPlex(it) && pkgOf(it) !== PLEX_PKG; }));
+  }
+  // ---- Plex link state per person (GET /api/plex, contract C3), only from the on-TV app ----
+  var PLEX = { profiles: null, at: 0, busy: false, link: null, linkWho: "", linkState: "", timer: 0, err: "", person: "", ask: 0 };
+  function plexOf(id) { return PLEX.profiles && PLEX.profiles[id] ? PLEX.profiles[id] : null; }
+  function plexStatus(id) { var p = plexOf(id); return p ? String(p.status || (p.linked ? "ok" : "none")) : "none"; }
+  // the row says "Plex sign-in ended" instead of cards for this person
+  function plexRelink() { return ON_TV && KW_ON && !NOBODY && plexStatus(who) === "relink"; }
+  // the Plex server is not answering: this person's cards are the last list the app had
+  function plexStale(it) { return isPlex(it) && (it.stale === true || plexStatus(who) === "offline"); }
+  function plexLoad(force) {
+    if (!ON_TV || OFFLINE) return Promise.resolve();
+    if (PLEX.busy || (!force && Date.now() - PLEX.at < 30000)) return Promise.resolve();
+    PLEX.busy = true;
+    var was = JSON.stringify(PLEX.profiles);
+    return api("GET", "/api/plex", null, 9000).then(function (j) {
+      PLEX.busy = false; PLEX.at = Date.now(); PLEX.err = "";
+      PLEX.profiles = j && j.profiles && typeof j.profiles === "object" ? j.profiles : {};
+      if (JSON.stringify(PLEX.profiles) === was) return;
+      if (zone === "settings") renderSettings(); else shelfAgain();
+    }, function (e) {   // an app with no Plex: nothing changes on the home; Home settings says why
+      PLEX.busy = false; PLEX.at = Date.now();
+      if (!PLEX.profiles) { PLEX.err = (e && e.message) || t("plex_no_answer"); if (zone === "settings") renderSettings(); }
+    });
   }
 
   // ---------------- who is watching: none, a pill switch for two, a head icon and a list for more ----------------
@@ -4646,11 +5201,105 @@
     plift = false;
     zone = "people";
   }
+  // ---------------- whose Keep watching is on screen (docs/SPEC-GAP-ANALYSIS.md 1.5) ----------------
+  // Only the person on the couch has their list here. On a switch the old person's cards go at once and the
+  // row waits, empty (KW_WAIT), for the new person's own answer. WHO_GEN counts the switches on this page: an
+  // answer asked for before the last switch is dropped. The on-TV app also stamps its answers with "who" and
+  // "gen" (its own count, which /api/who answers too): an answer for someone else is dropped as well, and one
+  // with no "who" but a "gen" older than the app's count when it was asked for. The app's "who" is the person
+  // asked about, so with it the list is that person's whatever the count (a switch the app made a moment
+  // before the answer does not make it wrong). A bridge sends neither, and then this page's count decides.
+  var WHO_GEN = 0, SRV_GEN = -1;
+  function srvGen(j) { if (j && typeof j.gen === "number") SRV_GEN = j.gen; }
+  // the answer is for the person on the couch now, asked for since the last switch
+  function freshFor(j, me, gen, srv) {
+    if (gen !== WHO_GEN || me !== who) return false;
+    if (j && j.who != null) return String(j.who) === String(me);
+    if (j && typeof j.gen === "number" && srv >= 0 && j.gen < srv) return false;
+    return true;
+  }
+  function notDismissed(list) {
+    var dismissed = kept("tvhome.dismissed_shows") || [];
+    return (list || []).filter(function (it) {
+      var id = String(it.id || ""), sig = pkgOf(it) + "|" + (it.title || "");
+      return dismissed.indexOf(id) === -1 && dismissed.indexOf(sig) === -1;
+    });
+  }
+  // the person on the couch's Keep watching (and their YouTube videos, shown under the YouTube tile alone)
+  function loadShows() {
+    var me = who, gen = WHO_GEN, srv = SRV_GEN;
+    return api("GET", "/api/continue?who=" + encodeURIComponent(me), null, 9000).then(function (j) {
+      if (!freshFor(j, me, gen, srv)) return false;
+      data.showsBy[me] = plexFirst(notDismissed(j && j.items)).slice(0, KEEP_MAX);
+      data.videosBy[me] = notDismissed(j && j.videos).slice(0, KEEP_MAX);
+      KW_HAS[me] = data.showsBy[me].length > 0 || data.videosBy[me].length > 0;
+      KW_WAIT = false;
+      return true;
+    });
+  }
+  // With no computer: Android's own Watch Next list, the same for everyone in the house
+  function fillWatchNext() {
+    if (!(TV && TV.watchNext && KW_ON)) return;
+    var wn = [];
+    try { wn = JSON.parse(TV.watchNext()) || []; } catch (e) {}
+    var skipPkgs = (window.COUCH_CONFIG && window.COUCH_CONFIG.home && window.COUCH_CONFIG.home.skip_watch_next) || [];
+    wn = notDismissed(wn).filter(function (it) { return skipPkgs.indexOf(pkgOf(it)) === -1; });
+    data.showsBy[who] = wn;
+    PEOPLE.forEach(function (p) { KW_HAS[p.id] = wn.length > 0; });
+  }
+  // Someone else is on the couch now (this TV's remote, the phone, another TV, the kids PIN). fetch: ask for
+  // their list and their dock now (false where a refresh follows anyway).
+  function whoChanged(fetch) {
+    WHO_GEN++;
+    data.showsBy = {}; data.videosBy = {};
+    PEOPLE.forEach(function (p) { data.showsBy[p.id] = []; data.videosBy[p.id] = []; });
+    OTHERS.at = 0;
+    KW_WAIT = !OFFLINE && KW_ON;
+    if (OFFLINE) fillWatchNext();
+    var dock = orderForWho();
+    photoSourceSync();
+    if (!fetch || OFFLINE) return;
+    // this TV's copy of the new person's dock at once (the app's answer below may still change it)
+    if (dock && zone !== "settings") { renderGrid(); g = Math.max(0, Math.min(g, gridEls.length - 1)); }
+    if (KW_ON) loadShows().then(function (ok) { if (ok) shelfAgain(); }, function () {});
+    if (KW_ON) plexLoad(false);
+    if (NIGHT) loadOrder();
+  }
+  // the row again after an answer came in, unless something is being moved or a screen covers the home
+  function shelfAgain() {
+    if (lift || zone === "pmenu" || zone === "settings") return;
+    renderShelf();
+    s = Math.max(0, Math.min(s, shelfEls.length - 1));
+    if (zone === "shelf" && !shelfEls.length) startFocus();
+    if (zone === "shelf" || zone === "grid") paintFocus();
+  }
+  // Picks for you and a Keep watching widget set to another person (a couch-tv Studio design) read other
+  // people's lists. They are asked for only while such a widget is on the home, at most once a minute, kept
+  // in memory only (never saved, never in the row) and dropped on every switch.
+  var OTHERS = { at: 0, by: {}, gen: -1 };
+  function othersWanted() { return typeof CouchDesign !== "undefined" && CouchDesign.on && CouchDesign.on() && CouchDesign.wantsKinds && CouchDesign.wantsKinds(["keep", "keeprow", "picks"]).length > 0; }
+  function othersSoon() {
+    if (OFFLINE || NOBODY || !KW_ON || !othersWanted() || Date.now() - OTHERS.at < 60000) return;
+    OTHERS.at = Date.now();
+    var gen = WHO_GEN, by = {};
+    Promise.all(PEOPLE.filter(function (p) { return p.id !== who; }).map(function (p) {
+      return api("GET", "/api/continue?who=" + encodeURIComponent(p.id), null, 9000).then(function (j) {
+        if (j && j.who != null && String(j.who) !== String(p.id)) return;
+        by[p.id] = notDismissed(j && j.items).slice(0, KEEP_MAX);
+      }, function () {});
+    })).then(function () {
+      if (gen !== WHO_GEN) return;
+      OTHERS.by = by; OTHERS.gen = gen;
+      if (typeof CouchDesign !== "undefined" && CouchDesign.dataChanged) CouchDesign.dataChanged("household", Object.keys(by).map(function (k) { return k + by[k].length; }));
+    });
+  }
+  function othersShows(id) { return OTHERS.gen === WHO_GEN ? OTHERS.by[id] || [] : []; }
   function pickWho(id) {
     if (id === who) return;
     who = id; s = 0;
     try { localStorage.setItem("tvhome.who", who); } catch (e) {}
-    if (!NOBODY) api("POST", "/api/who", { who: who }).catch(function () {});
+    if (!NOBODY) api("POST", "/api/who", { who: who }).then(srvGen, function () {});
+    whoChanged(true);
     renderShelf();
     kidSync();
     mood(true);
@@ -4670,6 +5319,7 @@
     if (NOBODY) return Promise.resolve();
     return api("GET", "/api/who").then(function (j) {
       try {
+        srvGen(j);
         var w = j && j.who;
         if (!w || w === bridgeWho) return;
         var first = bridgeWho === null;
@@ -4678,6 +5328,7 @@
         if (!PEOPLE.some(function (p) { return p.id === w; })) return;
         who = w; s = 0;
         try { localStorage.setItem("tvhome.who", who); } catch (e) {}
+        whoChanged(true);
         renderShelf();
         kidSync();
       } catch (e) { console.error(e); }   // a drawing error is not a bridge failure: no backoff
@@ -4709,9 +5360,10 @@
     else if (zone === "inputs") closeInputMenu();
     else if (zone === "smart") closeSmart();
     else if (zone === "remind") { remPrev = "grid"; window.Reminders.close(); }
-    else if (zone === "updask") { $("gear-pop").classList.remove("on", "ask"); document.documentElement.classList.remove("gearing"); }
+    else if (zone === "updask") { $("gear-pop").classList.remove("on", "ask", "plex-ask"); document.documentElement.classList.remove("gearing"); if (askKind === "plex") askKind = "upd"; }
     else if (zone === "ambient") { ambientOpen = false; ambientDismissed = true; renderAmbientMusic(); }
-    if (lift) dropLift();
+    else if (zone === "photoinfo") closePhotoInfo();
+    if (lift) backLift();
     if (expanded) { expanded = false; renderGrid(); }
     zone = "grid";
     clearFocus();
@@ -4722,9 +5374,11 @@
     touched = true;
     loopCover();   // kids.js has left kids mode already (before kidSync could see it): the Loop look's clips again
     if (grown) {
+      var was = who;
       who = grown.id; s = 0;
       try { localStorage.setItem("tvhome.who", who); } catch (e) {}
-      if (!OFFLINE) api("POST", "/api/who", { who: who, pin: code }).catch(function () {});
+      if (!OFFLINE) api("POST", "/api/who", { who: who, pin: code }).then(srvGen, function () {});
+      if (who !== was) whoChanged(true);
     } else {
       window.KidsMode.stayUnlocked(kid.id);
     }
@@ -4777,6 +5431,10 @@
   // bridge) under a "Recently on <app>" heading. An app with nothing on the go changes nothing: the
   // whole row stays, so the row never empties or flickers as the remote runs along the dock.
   var followPkg = null, shelfShown = "";
+  // KW_WAIT: the person watching was just switched to and their own list has not come yet (the row stays
+  // empty, never someone else's cards). KW_HAS: whether each person had anything last time, a yes or no only,
+  // so the row keeps its place ("Nothing for Ana yet") the way it did when every list was loaded.
+  var KW_WAIT = false, KW_HAS = {};
   function pkgOf(it) { return (it.app && it.app.package) || it.package || ""; }
   function fullShows() { return KW_ON ? (data.showsBy[who] || []).slice(0, KEEP_MAX) : []; }
   // one app's cards: its shows from the row, then its videos (only YouTube has any), each newest first
@@ -4824,7 +5482,8 @@
   // YouTube tile, which showsBy never holds) or someone's shows. renderShelf and renderNp hide the row on
   // this, so a person whose only history is YouTube videos still sees their "Recently on YouTube".
   function rowHasCards() {
-    return KW_ON && (data.shows.length > 0 || PEOPLE.some(function (p) { return (data.showsBy[p.id] || []).length > 0; }));
+    if (plexRelink()) return true;   // the line saying the Plex sign-in ended holds the row
+    return KW_ON && (data.shows.length > 0 || PEOPLE.some(function (p) { return (data.showsBy[p.id] || []).length > 0 || KW_HAS[p.id] === true; }));
   }
 
   // home.keep_watching_style "poster" (#192): the Night row uses the Classic tiles. Not in the Loop look
@@ -4837,11 +5496,11 @@
     document.documentElement.classList.toggle("kw-poster", nightPosters());
     data.shows = KW_ON ? visibleShows() : [];   // the whole row, or one app's cards while the remote follows it
     if (typeof CouchDesign !== "undefined" && CouchDesign.dataChanged) CouchDesign.dataChanged("shows", [who, data.shows.map(function (x) { return x.title + (x.progress || ""); })]);
-    var anyone = rowHasCards();
+    var relink = plexRelink(), anyone = rowHasCards();
     // nobody has anything on the go: no empty box, the photo has the space (unless Now playing
     // is up at night). The people switcher stays: with nothing yet (Netflix tells Android nothing on
     // some TVs, issue #23) it is the only way to say who is watching before anything is played.
-    $("shelf-section").classList.toggle("empty", !anyone && !(NIGHT && !LOOP && npVisible()) && !CARDS.length);
+    $("shelf-section").classList.toggle("empty", !anyone && !relink && !(NIGHT && !LOOP && npVisible()) && !CARDS.length);
     // custom cards keep the row (and its heading) even with Keep watching switched off
     document.documentElement.classList.toggle("kw-off", !KW_ON && !CARDS.length);
     var following = followName();
@@ -4854,12 +5513,24 @@
     } else {
       $("shelf-title").textContent = kwText;
     }
+    // Plex is not answering: the cards are this person's last list, and the heading says so, quietly
+    if (!relink && data.shows.some(plexStale)) $("shelf-title").textContent += " · " + t("plex_stale");
     shelfShown = shelfKey();
     renderPeople();
     if (!KW_ON) { track.innerHTML = ""; shelfEls = []; addCards(track); return; }   // row switched off: only the custom cards, if any
+    // this person's Plex sign-in ended (the app had a 401): one short line in place of the cards, never
+    // someone else's list, until they link again in Home settings, Plex
+    if (relink) {
+      track.innerHTML = '<p class="shelf-none plex-relink">' + esc(t("plex_relink_shelf")) + "</p>";
+      shelfEls = [];
+      addCards(track);
+      return;
+    }
     if (!data.shows.length) {
       var name = PEOPLE[whoIndex()].name;
-      track.innerHTML = ((NIGHT && npVisible()) || CARDS.length) ? "" : '<p class="shelf-none">' + esc(peopleCount() < 2 ? t("nothing_yet") : t("nothing_for", { name: name })) + "</p>";
+      // just switched: an empty row while this person's own list is on its way (never "Nothing for ..." too early)
+      track.innerHTML = ((NIGHT && npVisible()) || CARDS.length) ? "" : KW_WAIT ? '<p class="shelf-none shelf-wait" aria-busy="true"></p>'
+        : '<p class="shelf-none">' + esc(peopleCount() < 2 ? t("nothing_yet") : t("nothing_for", { name: name })) + "</p>";
       shelfEls = [];
       addCards(track);
       return;
@@ -4872,8 +5543,8 @@
         var inner = art ? '<img class="thumb" src="' + esc(art) + '" alt="" decoding="async" data-err="kwretry">' +
             (ic ? '<img class="lbadge" src="' + esc(ic) + '" alt="" data-err="remove">' : "")
           : (ic ? '<img class="picon" src="' + esc(ic) + '" alt="" data-err="remove">' : "");
-        return '<div class="tile lcard"><div class="lthumb' + (art ? "" : " plate") + '">' + inner +
-          (it.progress ? '<span class="lbar"><i style="width:' + Math.round(it.progress * 100) + '%"></i></span>' : "") +
+        return '<div class="tile lcard' + plexCls(it) + '"><div class="lthumb' + (art ? "" : " plate") + '">' + inner +
+          (barOf(it) ? '<span class="lbar"><i style="width:' + Math.round(barOf(it) * 100) + '%"></i></span>' : "") +
           "</div><b>" + esc(it.title) + "</b><i>" + esc(loopSub(it)) + "</i></div>";
       }).join("");
       shelfEls = Array.prototype.slice.call(track.children);
@@ -4884,12 +5555,12 @@
       // lock screen notifications: glass cards, three in view, the row slides past the third
       track.innerHTML = data.shows.map(function (it) {
         var art = slim(it.backdrop || it.poster), pkg = it.app && it.app.package, lg = appLogo(pkg);
-        var ep = it.kind === "video" ? t("video_card") : it.season && it.episode ? "S" + it.season + " E" + it.episode : (it.episode_title || "");
-        return '<div class="tile ncard">' +
+        var ep = it.kind === "video" ? t("video_card") : isPlex(it) ? plexBits(it).join(" · ") : it.season && it.episode ? "S" + it.season + " E" + it.episode : (it.episode_title || "");
+        return '<div class="tile ncard' + plexCls(it) + '">' +
           (art ? '<img class="thumb" src="' + esc(art) + '" alt="" decoding="async" data-err="kwretry" data-pkg="' + esc(pkg || "") + '">' : '<span class="thumb none"></span>') +
           '<div class="t"><div class="nap' + (lg ? " hasl" : "") + '">' + (lg ? lg.html : pkg && iconUrl(pkg) ? '<img src="' + esc(iconUrl(pkg)) + '" alt="" data-err="remove">' : "") +
           (lg && lg.word ? "" : esc(it.app ? it.app.name : "")) + "</div><b>" + esc(it.title) + "</b>" + (ep ? "<i>" + esc(ep) + "</i>" : "") +
-          (it.progress ? '<span class="nbar"><i style="width:' + Math.round(it.progress * 100) + '%"></i></span>' : "") + "</div></div>";
+          (barOf(it) ? '<span class="nbar"><i style="width:' + Math.round(barOf(it) * 100) + '%"></i></span>' : "") + "</div></div>";
       }).join("");
       shelfEls = Array.prototype.slice.call(track.children);
       addCards(track);
@@ -4901,8 +5572,8 @@
       var art = slim(it.backdrop || it.poster);
       var pkg = it.app && it.app.package;
       var badge = pkg && iconUrl(pkg) ? '<span class="badge"><img src="' + esc(iconUrl(pkg)) + '" alt="" data-err="parent"></span>' : "";
-      var bar = it.progress ? '<span class="bar"><i style="width:' + Math.round(it.progress * 100) + '%"></i></span>' : "";
-      return '<div class="tile show"><div class="face">' +
+      var bar = barOf(it) ? '<span class="bar"><i style="width:' + Math.round(barOf(it) * 100) + '%"></i></span>' : "";
+      return '<div class="tile show' + plexCls(it) + '"><div class="face">' +
         (art ? '<img src="' + esc(art) + '" alt="" decoding="async" data-err="kwretry" data-pkg="' + esc(pkg || "") + '" data-title="' + esc(it.title) + '">' : '<span class="no-art">' + esc(it.title) + "</span>") +
         badge + bar + '</div><div class="caption"><b>' + esc(it.title) + "</b><span>" + esc(subtitle(it)) + "</span></div></div>";
     }).join("");
@@ -5072,7 +5743,7 @@
   // The gear tile: always there, whatever the TV calls its own settings app. OK opens a small menu,
   // Home settings (this page's own) or TV settings (Android's).
   function gearItem() { return { kind: "gear", name: t("settings"), package: SETTINGS_PKG }; }
-  function moreItem() { return { kind: "more", name: t("more_apps") }; }
+  function moreItem() { return { kind: "more", name: DOCK_CLASSIC ? t("more_apps") : t("all_apps") }; }
   // Smart home (optional, smarthome.js): its tile sits just before the gear tile, only when
   // config.json has a home_assistant section with rooms or scenes. Otherwise nothing changes.
   function smartOn() { return !!(window.smartHome && window.smartHome.available()); }
@@ -5093,7 +5764,7 @@
     var list = [];
     if (smartOn()) list.push(smartItem());
     if (devOn() && expanded) list.push(devItem());
-    list.push(gearItem());
+    if (!topGear()) list.push(gearItem());
     return list;
   }
 
@@ -5194,6 +5865,8 @@
   function dockList() {
     var arr = arrangeItems();
     var list = expanded ? arr.items.slice() : arr.items.slice(0, arr.line);
+    // All apps (home.dock_classic off): every app by name, the ones in the dock marked with a small badge
+    if (expanded && !DOCK_CLASSIC) list = libraryOrder(arr);
     // a design's own dock: its apps in its order, without the ones it hides (design.js)
     if (!expanded && typeof CouchDesign !== "undefined" && CouchDesign.on()) list = CouchDesign.dock(arr.items, list, DOCK_APPS);
     var inTile = inputsTileItem();
@@ -5207,6 +5880,22 @@
     // reaches those two before it leaves the dock (design.js)
     if (!expanded && typeof CouchDesign !== "undefined" && CouchDesign.on() && CouchDesign.order) list = CouchDesign.order(list);
     return list;
+  }
+
+  // All apps in name order (the dock order stays in data.order); pinned: in the dock now.
+  function libraryOrder(arr) {
+    var top = {};
+    arr.items.slice(0, arr.line).forEach(function (it) { if (it.package) top[it.package] = true; });
+    return arr.items.map(function (it, i) { return { it: it, i: i }; }).sort(function (a, b) {
+      var an = String(a.it.name || ""), bn = String(b.it.name || "");
+      var c = an.localeCompare(bn, undefined, { sensitivity: "base" });
+      return c || a.i - b.i;
+    }).map(function (x) { return top[x.it.package] ? Object.assign({}, x.it, { pinned: true }) : x.it; });
+  }
+  function inDock(pkg) {
+    var arr = arrangeItems();
+    for (var i = 0; i < arr.line; i++) if (arr.items[i] && arr.items[i].package === pkg) return true;
+    return false;
   }
 
   // Tell the bridge which apps this TV has (in its default order), so the phone can arrange them.
@@ -5233,13 +5922,31 @@
   // Saved through the bridge (the phone's Arrange apps reads the same order), or on this TV with no
   // bridge. A TV-only order is marked pending and handed to the bridge the next time it answers.
   function persistOrder() {
-    var o = data.order;
+    var o = data.order, w = dockWho();
     var local = { line: o.line, packages: o.packages, pending: true };
-    keep("tvhome.order.tv", local);
+    keep(orderKey(w), local);
     save();
     if (OFFLINE || data.bridge === false) return;
-    api("POST", "/api/app-order", { order: o.packages, line: o.line })
-      .then(function () { local.pending = false; keep("tvhome.order.tv", local); }, function () {});
+    var b = { order: o.packages, line: o.line };
+    if (w) b.who = w;   // the on-TV app keeps one dock per person (1.8)
+    api("POST", "/api/app-order", b)
+      .then(function () { local.pending = false; keep(orderKey(w), local); }, function () {});
+  }
+  // 1.8: on the on-TV app each person has their own dock on this TV, seeded from the TV's order. This TV's
+  // copy of it is kept per person (tvhome.order.tv.<who>), the old tvhome.order.tv read when a person has none
+  // yet. Elsewhere (a computer at home serves the page) the dock stays one per TV, as before.
+  function dockWho() { return ON_TV && !NOBODY && who ? String(who) : ""; }
+  function orderKey(w) { return w ? "tvhome.order.tv." + w : "tvhome.order.tv"; }
+  function keptOrder() { var w = dockWho(), lo = w ? kept(orderKey(w)) : null; return lo && lo.packages ? lo : kept("tvhome.order.tv"); }
+  function orderPath() { var w = dockWho(); return "/api/app-order" + (w ? "?who=" + encodeURIComponent(w) : ""); }
+  // on a switch: the new person's dock at once from this TV's copy, while the app is asked
+  function orderForWho() {
+    var w = dockWho();
+    if (!w || lift) return false;
+    var lo = kept(orderKey(w));
+    if (!lo || !lo.packages) return false;
+    data.order = { saved: true, line: lo.line, packages: lo.packages };
+    return true;
   }
   function nameOf(pkg) {
     var it = arrangeItems().items.filter(function (x) { return x.package === pkg; })[0];
@@ -5248,7 +5955,7 @@
   var hintTimer = null, hintFlash = "";
   function renderHint() {
     var text = hintFlash ||
-      (lift ? t("app_lift_hint") : NIGHT && expanded && zone === "grid" ? t("app_add_hint") : "");
+      (lift ? t(DOCK_CLASSIC ? "app_lift_hint" : "app_lift_hint_back") : NIGHT && expanded && zone === "grid" ? t("app_add_hint") : "");
     $("hint").textContent = text;
     $("hint").classList.toggle("on", !!text);
     document.documentElement.classList.toggle("hinting", !!text);
@@ -5274,7 +5981,10 @@
   var amI = 0, amItems = [], amApp = null;
   function openAppMenu(a) {
     amApp = a; amI = 0;
-    amItems = [{ act: "move", label: t("ctx_move") }, { act: "hide", label: t("ctx_hide") }];
+    amItems = [{ act: "move", label: t("ctx_move") }];
+    // Remove from dock (home.dock_classic off): the app goes back to All apps, nothing is uninstalled
+    if (!DOCK_CLASSIC && NIGHT && inDock(a.package)) amItems.push({ act: "unpin", label: t("ctx_unpin") });
+    amItems.push({ act: "hide", label: t("ctx_hide") });
     // Restart and Quit sit above Uninstall. They need the computer's bridge: it force stops the app over ADB.
     // The TV's own call for it only asks Android, which ignores it for most apps (tried on an Android 11
     // projector), so with no bridge the items are left out rather than offered and doing nothing.
@@ -5331,6 +6041,7 @@
     closeAppMenu();
     if (!it || !a) { paintFocus(); return; }
     if (it.act === "move") { startMove(); return; }
+    if (it.act === "unpin") { unpin(a); return; }
     if (it.act === "hide") {
       materialise();
       var o = data.order, i = o.packages.indexOf(a.package);
@@ -5348,6 +6059,21 @@
     if (it.act === "uninstall") { try { TV.uninstall(a.package); } catch (e) {} paintFocus(); return; }
     if (it.act === "info") { try { TV.appInfo(a.package); } catch (e) {} paintFocus(); return; }
     paintFocus();
+  }
+
+  // Remove from dock: first in line behind All apps, still installed and still in All apps
+  function unpin(a) {
+    materialise();
+    var o = data.order, i = o.packages.indexOf(a.package);
+    if (i < 0 || i >= o.line) { paintFocus(); return; }
+    o.packages.splice(i, 1);
+    o.line -= 1;
+    o.packages.splice(o.line, 0, a.package);
+    persistOrder();
+    renderGrid();
+    g = Math.max(0, Math.min(g, gridEls.length - 1));
+    paintFocus();
+    flash(t("ctx_unpinned", { name: a.name }));
   }
 
   // ---------------- hold-OK shelf menu (Watch Next dismissal) ----------------
@@ -5446,8 +6172,10 @@
     var idx = arr.items.map(function (it) { return it.package; }).indexOf(a.package);
     if (idx < 0) return false;
     if (!expanded) {
+      // the order before the move, so Back can put it back (home.dock_classic off)
+      var was = data.order ? { saved: data.order.saved, line: data.order.line, packages: data.order.packages.slice() } : null;
       materialise();
-      lift = { pkg: a.package };
+      lift = { pkg: a.package, was: was, at: g };
       hintFlash = "";
       renderGrid(); paintFocus();
       return true;
@@ -5459,7 +6187,7 @@
     if (o.line < DOCK_APPS) { o.packages.splice(o.line, 0, a.package); o.line += 1; }
     else {
       o.packages.splice(o.line - 1, 0, a.package);
-      msg += " " + t("moved_more", { name: nameOf(o.packages[o.line]) });
+      msg += " " + t(DOCK_CLASSIC ? "moved_more" : "moved_all", { name: nameOf(o.packages[o.line]) });
     }
     persistOrder();
     expanded = false;
@@ -5483,7 +6211,7 @@
       persistOrder();
       renderGrid();
       g = Math.min(i, gridEls.length - 1);
-      flash(t("moved_more", { name: name }));
+      flash(t(DOCK_CLASSIC ? "moved_more" : "moved_all", { name: name }));
     }
     renderGrid();
     paintFocus();
@@ -5494,6 +6222,20 @@
     renderGrid();
     paintFocus();
     flash(t("saved"));
+  }
+  // Back while an app is picked up: with home.dock_classic it is put down where it is (dropLift); otherwise
+  // the move is cancelled and the dock goes back to the order it had before, with nothing saved.
+  function backLift() {
+    if (DOCK_CLASSIC) { dropLift(); return; }
+    var l = lift;
+    lift = null;
+    data.order = l.was;
+    renderGrid();
+    var back = -1;
+    gridItems.forEach(function (x, i) { if (back < 0 && x.package === l.pkg) back = i; });
+    g = back >= 0 ? back : Math.max(0, Math.min(l.at || 0, gridEls.length - 1));
+    paintFocus();
+    flash(t("move_cancelled"));
   }
 
   // Apps installed since this TV first listed its apps: the end of the dock when there is room,
@@ -5511,6 +6253,7 @@
     newApps = newApps.concat(fresh.filter(function (p) { return newApps.indexOf(p) < 0; }));
     keep("tvhome.apps.new", newApps);
     if (!NIGHT) return;
+    if (!DOCK_CLASSIC) { waitInAllApps(fresh); return; }
     materialise();
     var o = data.order;
     fresh.forEach(function (p) {
@@ -5521,6 +6264,18 @@
       o.packages.splice(o.line, 0, p);
       if (o.line < DOCK_APPS) o.line += 1;
     });
+    persistOrder();
+  }
+  // home.dock_classic off: a new app is not pinned. The dock stays as it was before the app came, and the
+  // app waits first in line in All apps (a saved order that already places it, from the phone, is kept).
+  function waitInAllApps(fresh) {
+    var placed = data.order && data.order.saved ? data.order.packages : [];
+    var out = fresh.filter(function (p) { return placed.indexOf(p) < 0; });
+    var all = data.apps;
+    data.apps = all.filter(function (a) { return out.indexOf(a.package) < 0; });
+    try { materialise(); } finally { data.apps = all; }
+    var o = data.order;
+    out.forEach(function (p, k) { if (o.packages.indexOf(p) < 0) o.packages.splice(o.line + k, 0, p); });
     persistOrder();
   }
   function opened(pkg) {
@@ -5562,7 +6317,7 @@
   var SET_CONCEPT = { gear: "settings", more: "apps", input: "input", screen: "tv" };
   function toolFace(name) {
     var T = window.TVIcons, svg = ICON_SET !== "builtin" && T && T.svg ? T.svg(ICON_SET, SET_CONCEPT[name], 0) : "";
-    if (!svg) return '<div class="face tool">' + ICONS[name] + "</div>";
+    if (!svg) return '<div class="face tool">' + ICONS[name === "more" && !DOCK_CLASSIC ? "allapps" : name] + "</div>";
     var full = ICON_SET === "tile" || ICON_SET === "glass" || ICON_SET === "playful";
     return '<div class="face tool iset iset-' + ICON_SET + (full ? " iset-full" : "") + '">' + svg + "</div>";
   }
@@ -5579,9 +6334,10 @@
     else if (DOCK_BANNERS && it.banner) face = '<div class="face banner"><img src="' + esc(it.banner) + '" alt="" decoding="async" data-err="word" data-name="' + esc(it.name) + '"></div>';
     else if (iconUrl(it.package)) face = '<div class="face"><img src="' + esc(iconUrl(it.package)) + '" alt="" decoding="async" data-err="word" data-name="' + esc(it.name) + '"></div>';
     else face = '<div class="face word">' + esc(it.name) + "</div>";
-    var cls = "tile app dock-ic" + (it.kind === "input" ? " input-ic ic-" + esc(it.icon || "hdmi") : "") + (lift && it.package === lift.pkg ? " lifted" : "");
+    var cls = "tile app dock-ic" + (it.kind === "input" ? " input-ic ic-" + esc(it.icon || "hdmi") : "") + (lift && it.package === lift.pkg ? " lifted" : "") + (it.pinned ? " pinned" : "");
+    var pin = it.pinned ? '<i class="pin" aria-label="' + esc(t("app_in_dock")) + '"></i>' : "";
     // the name sits in a span: with the Mac-style dock it is a small bubble above the icon (app.css)
-    return '<div class="' + cls + '" data-pkg="' + esc(it.package || it.kind || "") + '">' + face + dotHTML(it) + '<div class="label"><span>' + esc(it.name) + "</span></div></div>";
+    return '<div class="' + cls + '" data-pkg="' + esc(it.package || it.kind || "") + '">' + face + dotHTML(it) + pin + '<div class="label"><span>' + esc(it.name) + "</span></div></div>";
   }
 
   // home.dock_banners: the dock shows one row of six; the rows under it sit below the screen and slide
@@ -5872,10 +6628,15 @@
     renderHint();
     slideDock();
     if (npVisible()) renderNp();   // its buttons carry the focus only while zone is "np"
-    if (zone === "gear") { if (gridEls[g]) gridEls[g].classList.add("focus"); renderGear(); return; }
+    if (zone === "gear") {
+      var gq = topGear() && $("q-settings");   // the gear at the top right shows which button the menu belongs to
+      if (gq) gq.classList.add("focus"); else if (gridEls[g]) gridEls[g].classList.add("focus");
+      renderGear(); return;
+    }
     if (zone === "appmenu") { if (gridEls[g]) gridEls[g].classList.add("focus"); renderAppMenu(); return; }
     if (zone === "shelfmenu") { if (shelfEls[s]) shelfEls[s].classList.add("focus"); renderShelfMenu(); return; }
     if (zone === "updask") { renderAsk(); return; }
+    if (zone === "photoinfo") { renderPhotoInfo(); return; }
     if (zone === "menu") { renderMenu(); return; }
     if (zone === "inputs") {
       var from = inFrom === "grid" ? gridEls[g] : quickEls[qi];
@@ -5946,7 +6707,49 @@
   // which app a grid tile is, to find it again after the dock turns into the full apps view (#98)
   var dockBack = null;
   function gridKey(it) { return it ? it.kind + ":" + (it.package || it.id || it.name) : ""; }
+  // topFrom (home.dock_classic off): the spot below the top row the remote came up from, so Down from the
+  // buttons at the top right goes back to it rather than to the start of the row
+  var topFrom = null;
   function move(dx, dy) {
+    var was = { zone: zone, g: g, s: s, npI: npI, expanded: expanded };
+    moveIn(dx, dy);
+    if (!topGear()) { topFrom = null; return; }
+    if (zone === "quick" || zone === "people") {
+      if (was.zone === "grid" || was.zone === "shelf" || was.zone === "np") topFrom = was;
+    } else topFrom = null;
+  }
+  function topBack() {
+    var f = topFrom;
+    topFrom = null;
+    if (!f || f.expanded !== expanded) return false;
+    if (f.zone === "shelf" && shelfReach() && f.s < shelfEls.length) { zone = "shelf"; s = f.s; return true; }
+    if (f.zone === "grid" && f.g < gridEls.length) { zone = "grid"; g = f.g; return true; }
+    if (f.zone === "np" && npReach()) { zone = "np"; npI = f.npI; return true; }
+    return false;
+  }
+  // Up from a card or a tile with home.dock_classic off: to the side of the top row it is under, the people
+  // at the top left or the buttons at the top right (the nearest one)
+  function underQuick(el) {
+    if (!topGear() || !el || !hasQuick()) return false;
+    if (!peopleOn()) return true;
+    var b = el.getBoundingClientRect(), x = b.left + b.width / 2;
+    var pb = $("people").getBoundingClientRect(), qb = $("quick").getBoundingClientRect();
+    return Math.abs(x - (qb.left + qb.width / 2)) < Math.abs(x - (pb.left + pb.width / 2));
+  }
+  // a card in the row (or the Now playing card) stands over this tile: Up goes there first, as before
+  function shelfOver(el) {
+    var b = el.getBoundingClientRect(), x = b.left + b.width / 2, over = shelfReach() ? shelfEls.slice() : [];
+    if (npReach() && $("np")) over.push($("np"));
+    if (footballEnabled && $("football-scores")) over.push($("football-scores"));
+    return over.some(function (c) { if (!c || !c.getBoundingClientRect) return false; var r = c.getBoundingClientRect(); return r.width > 0 && x >= r.left - 40 && x <= r.right + 40; });
+  }
+  function nearestQuick(el) {
+    if (!el || !quickEls.length) return 0;
+    var b = el.getBoundingClientRect(), x = b.left + b.width / 2, best = 0, bd = Infinity;
+    quickEls.forEach(function (q, i) { if (!q) return; var r = q.getBoundingClientRect(), d = Math.abs(x - (r.left + r.width / 2)); if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+  function moveIn(dx, dy) {
     touched = true;
     if (document.documentElement.dir === "rtl") dx = -dx;
     if (zone === "settings") { setMove(dx, dy); return; }
@@ -5955,7 +6758,8 @@
     if (zone === "gear") { if (dy) { gi = Math.max(0, Math.min(gearItems().length - 1, gi + dy)); renderGear(); } return; }
     if (zone === "appmenu") { if (dy) { amI = Math.max(0, Math.min(amItems.length - 1, amI + dy)); renderAppMenu(); } return; }
     if (zone === "shelfmenu") { if (dy) { smI = Math.max(0, Math.min(smItems.length - 1, smI + dy)); renderShelfMenu(); } return; }
-    if (zone === "updask") { if (dy) { ai = Math.max(0, Math.min(1, ai + dy)); renderAsk(); } return; }
+    if (zone === "updask") { if (dy) { ai = Math.max(0, Math.min(askRows().length - 1, ai + dy)); renderAsk(); } return; }
+    if (zone === "photoinfo") { piMove(dy); return; }
     if (zone === "inputs") { if (dy) { inI = Math.max(0, Math.min(inItems.length - 1, inI + dy)); renderInputMenu(); } return; }
     if (lift) { moveLift(dx, dy); return; }
     if (zone === "ambient") {
@@ -6101,12 +6905,13 @@
       return;
     }
     if (zone === "quick") {
-      var nq = quickVisible().length;
+      var nq = quickShown().length;
       // Loop: Now playing is the stop before the first button (Left from the sleep button)
       if (dx < 0 && qi === 0) { if (LOOP && npReach()) { zone = "np"; npI = Math.max(0, npButtons().length - 1); } else if (peopleOn()) toPeople(); }
       else if (dx) qi = Math.max(0, Math.min(nq - 1, qi + dx));
       else if (dy > 0) {
-        if (!NIGHT && npReach()) zone = "np";
+        if (topGear() && topBack()) { /* back down to where the remote came up from */ }
+        else if (!NIGHT && npReach()) zone = "np";
         else if (peopleOn()) toPeople();
         else if (cards.length) zone = "shelf";
         else { zone = "grid"; g = Math.min(GRID_COLS, gridEls.length) - 1; }
@@ -6129,7 +6934,11 @@
       else if (dx < 0 && s === 0 && !expanded && GRID_COLS === 1 && gridEls.length > 1) { zone = "grid"; g = 0; }
       else if (dx) s = Math.max(0, Math.min(shelfEls.length - 1, s + dx));
       // Loop: Now playing sits straight above the row, under the people
-      else if (dy < 0) { if ((LOOP || LOCAL_SPOTIFY) && npReach()) zone = "np"; else if (peopleOn()) toPeople(); else if (!NIGHT && npReach()) zone = "np"; else if (hasQuick()) { zone = "quick"; qi = 0; } }
+      else if (dy < 0) {
+        if ((LOOP || LOCAL_SPOTIFY) && npReach()) zone = "np";
+        else if (underQuick(shelfEls[s])) { zone = "quick"; qi = nearestQuick(shelfEls[s]); }
+        else if (peopleOn()) toPeople(); else if (!NIGHT && npReach()) zone = "np"; else if (hasQuick()) { zone = "quick"; qi = 0; }
+      }
       else if (dy > 0 && gridEls.length) {
         // land on the app under the show
         var b = shelfEls[s].getBoundingClientRect();
@@ -6158,6 +6967,9 @@
         if (at < 0) at = pick(from);
         if (at < 0) gridItems.forEach(function (x, i) { if (at < 0 && x.kind === "more") at = i; });
         zone = "grid"; g = Math.max(0, at);
+      } else if (dy < 0 && row === 0 && underQuick(gridEls[g]) && !shelfOver(gridEls[g])) {
+        // home.dock_classic off: a tile with no card above it, under the top right, goes up to its buttons
+        zone = "quick"; qi = nearestQuick(gridEls[g]);
       } else if (dy < 0 && row === 0) {
         // the Night look with shows in the row: Up from a tile under the Now playing card goes to its nearest
         // button, else to the nearest card. Not in the Loop look (a line at the top left), with the football
@@ -6201,6 +7013,7 @@
           }
           zone = "np";
         }
+        else if (underQuick(gridEls[g])) { zone = "quick"; qi = nearestQuick(gridEls[g]); }
         else if (peopleOn()) toPeople();
         else if (hasQuick()) zone = "quick";
       } else if (dy < 0) {
@@ -6251,7 +7064,8 @@
     if (zone === "gear") { if (dy) { gi = wrapIndex(gearItems().length, dy); renderGear(); } return; }
     if (zone === "appmenu") { if (dy) { amI = wrapIndex(amItems.length, dy); renderAppMenu(); } return; }
     if (zone === "shelfmenu") { if (dy) { smI = wrapIndex(smItems.length, dy); renderShelfMenu(); } return; }
-    if (zone === "updask") { if (dy) { ai = wrapIndex(2, dy); renderAsk(); } return; }
+    if (zone === "updask") { if (dy) { ai = wrapIndex(askRows().length, dy); renderAsk(); } return; }
+    if (zone === "photoinfo") { piMove(dy); return; }
     if (zone === "inputs") { if (dy) { inI = wrapIndex(inItems.length, dy); renderInputMenu(); } return; }
     if (zone === "pmenu") { if (dy) { pmi = wrapIndex(PEOPLE.length, dy); renderPop(); } return; }
     if (zone === "menu") { menuI = wrapIndex(SLEEP_CHOICES.length, d); paintFocus(); return; }
@@ -6348,6 +7162,7 @@
   }
 
   function goHome() {
+    if (plexPadBack()) return;   // Back or Home on a Plex Home PIN: the pad goes, Home settings stays
     if (zone === "welcome") { welcomeChoose(1); return; }   // Back on the first-run welcome: Couch Original
     if (zone === "makeit") { makeitClose(); return; }       // Back on Make it yours: closed for good
     if (screenOffActive) {
@@ -6369,8 +7184,9 @@
     if (zone === "gear") { closeGear(); paintFocus(); return; }
     if (zone === "appmenu") { closeAppMenu(); paintFocus(); return; }
     if (zone === "shelfmenu") { closeShelfMenu(); paintFocus(); return; }
-    if (zone === "updask") { answerAsk(false); return; }   // BACK counts as "I'll check myself"
-    if (lift) { dropLift(); return; }   // BACK puts a picked-up app down where it is
+    if (zone === "updask") { if (askKind === "plex") plexAnswer("cancel"); else answerAsk(false); return; }   // BACK counts as "I'll check myself" (and as Cancel for Plex)
+    if (zone === "photoinfo") { closePhotoInfo(); paintFocus(); return; }   // back where the remote was
+    if (lift) { backLift(); return; }   // BACK puts a picked-up app down where it is (home.dock_classic), else cancels the move
     if (zone === "pmenu") { if (plift) dropPeople(); else closePop(); paintFocus(); return; }
     if (zone === "menu") { closeMenu(); paintFocus(); return; }   // BACK just closes the sleep choices
     if (zone === "inputs") { closeInputMenu(); paintFocus(); return; }
@@ -6395,7 +7211,7 @@
   function hold() {
     touched = true;
     if (zone === "settings") return setHold();
-    if (zone === "gear" || zone === "smart" || zone === "remind" || zone === "updask" || zone === "inputs" || zone === "shelfmenu") return false;
+    if (zone === "gear" || zone === "smart" || zone === "remind" || zone === "updask" || zone === "inputs" || zone === "shelfmenu" || zone === "photoinfo") return false;
     if (lift) { dropLift(); return true; }
     if (zone === "pmenu") {
       if (plift) dropPeople();
@@ -6416,7 +7232,8 @@
     if (zone === "gear") { var gIt = gearItems()[gi]; if (gIt) gIt.act(); return; }
     if (zone === "appmenu") { doAppMenu(); return; }
     if (zone === "shelfmenu") { doShelfMenu(); return; }
-    if (zone === "updask") { answerAsk(ai === 0); return; }
+    if (zone === "updask") { if (askKind === "plex") plexAnswer(askRows()[ai] && askRows()[ai][3]); else answerAsk(ai === 0); return; }
+    if (zone === "photoinfo") { piOk(); return; }
     if (lift) { dropLift(); return; }
     if (zone === "menu") { setSleep(SLEEP_CHOICES[menuI]); paintFocus(); return; }
     if (zone === "inputs") { doInputMenu(); paintFocus(); return; }
@@ -6446,6 +7263,7 @@
       if (cardAt(s)) { openCard(cardAt(s)); return; }
       var it = data.shows[s];
       if (!it) return;
+      if (isPlex(it)) { plexAsk(it); return; }   // Plex plays as whoever is signed in to the Plex app: say so first
       status(it.app ? t("opening_in", { title: it.title, app: it.app.name }) : t("opening", { title: it.title }), true);
       if (it.wn && TV && TV.openWatchNext) {
         if (!tvWatchNext(String(it.id)) && it.app) tvLaunch(it.app.package);
@@ -6524,7 +7342,24 @@
     items.push({ ic: ICONS.screen_off, ti: t("screen_off"), sub: "", act: function () { closeGear(); paintFocus(); toggleScreenOff(true); } });
     return items;
   }
+  // homeBack (home.dock_classic off): where the remote was on the home when the gear menu or Home settings
+  // opened, so closing them puts the focus back exactly there (the gear at the top right, a card, an app)
+  var homeBack = null;
+  function homeSpot() {
+    return ["grid", "shelf", "quick", "people", "np"].indexOf(zone) >= 0 ? { zone: zone, g: g, s: s, qi: qi, pi: pi, npI: npI, expanded: expanded } : null;
+  }
+  // true when the focus went back to the saved spot
+  function toHomeSpot(p) {
+    if (DOCK_CLASSIC || !p || p.expanded !== expanded) return false;
+    if (p.zone === "quick" && hasQuick()) { zone = "quick"; qi = Math.max(0, Math.min(p.qi, quickShown().length - 1)); return true; }
+    if (p.zone === "shelf" && shelfReach()) { zone = "shelf"; s = Math.max(0, Math.min(p.s, shelfEls.length - 1)); return true; }
+    if (p.zone === "people" && peopleOn()) { zone = "people"; pi = p.pi; return true; }
+    if (p.zone === "np" && npReach()) { zone = "np"; npI = p.npI; return true; }
+    if (p.zone === "grid" && gridEls.length) { zone = "grid"; g = Math.max(0, Math.min(p.g, gridEls.length - 1)); return true; }
+    return false;
+  }
   function openGear() {
+    if (zone !== "gear") homeBack = homeSpot();
     zone = "gear"; gi = 0;
     renderGear();
   }
@@ -6553,7 +7388,12 @@
     // above the gear tile (wherever the focus is, so the Settings key always opens it in the same place),
     // kept inside the screen's safe area
     var el = gridEls[gearAnchor()], rem = innerWidth / 120;
-    if (el) {
+    var top = topGear() && $("q-settings");
+    if (top) {   // the gear at the top right: the menu opens under it
+      var tb = top.getBoundingClientRect(), tw = pop.offsetWidth;
+      pop.style.left = Math.max(5 * rem, Math.min(innerWidth - tw - 5 * rem, tb.right - tw)) + "px";
+      pop.style.top = (tb.bottom + 1.25 * rem) + "px";
+    } else if (el) {
       var b = el.getBoundingClientRect(), w = pop.offsetWidth;
       pop.style.left = Math.max(5 * rem, Math.min(innerWidth - w - 5 * rem, b.left + b.width / 2 - w / 2)) + "px";
       pop.style.top = Math.max(3.75 * rem, b.top - pop.offsetHeight - 2.25 * rem) + "px";
@@ -6562,7 +7402,7 @@
   function closeGear() {
     $("gear-pop").classList.remove("on");
     document.documentElement.classList.remove("gearing");
-    if (zone === "gear") zone = "grid";
+    if (zone === "gear") { zone = "grid"; toHomeSpot(homeBack); }
   }
   // Android's own settings: the Settings app where the TV has one, else the system settings screen.
   function openTvSettings() {
@@ -6587,6 +7427,8 @@
   // (football and updates are spliced in before the last one, About, below).
   var PRIMARY = [["phone", "bolt"], ["picture", "look"], ["backgrounds", "backgrounds"], ["remote", "apps"], ["thistv", "screen"], ["more", "chevron"]];
   var SECS = [["language", "globe"], ["weather", "cloud"], ["designer", "designer"], ["about", "info"]];
+  // the sections under More: Plex only on the on-TV app (a computer at home has its own Plex setup)
+  function secsMore() { return ON_TV ? SECS.slice(0, 3).concat([["plex", "play"]], SECS.slice(3)) : SECS; }
   var SET = { more: false, col: "secs", sec: 0, ri: 0, keyFocus: null, sub: null, lift: null, confirm: null, dirty: false, typing: null,
     msg: "", geo: { q: "", list: null, busy: false, err: false } };
   var REPO_URL = "github.com/Seagey/couch-tv";
@@ -6734,7 +7576,9 @@
   }
 
   function openSettings() {
+    var back = zone === "gear" ? homeBack : homeSpot();
     closeGear();
+    SET.back = back;
     zone = "settings";
     if (window.AmbientWeather) window.AmbientWeather.pause();
     SET.col = "secs"; SET.sec = 0; SET.ri = 0; SET.keyFocus = null; SET.sub = null; SET.lift = null; SET.confirm = null; SET.msg = ""; SET_ALL = false; SET.more = false;
@@ -6753,6 +7597,8 @@
     document.documentElement.classList.remove("setting");
     clearTimeout(PHONE_QR.timer);
     zone = "grid";
+    toHomeSpot(SET.back);   // home.dock_classic off: back where the remote was (the gear at the top right)
+    SET.back = null;
     if (window.AmbientWeather) window.AmbientWeather.resume();
     if (SET.dirty) { SET.dirty = false; restart(); return; }
     paintFocus();
@@ -6766,7 +7612,6 @@
   function secName(id) {
     // the new left list (28 Nov 2026: in every language the TV speaks); about is now Help and reset
     var n = { about: "sec_help" };
-    if (id === "backgrounds") return "Backgrounds";
     return id === "designer" ? "Designs" : t(n[id] || "sec_" + id);
   }
   function rowsNow() { return SET.sub ? SET.sub.rows() : sectionRows(secsNow()[SET.sec][0]); }
@@ -6840,13 +7685,14 @@
   }
   function secsNow() {
     var r = SET_ALL ? null : useRules();
-    var more = SET.more ? SECS : [];
+    var more = SET.more ? secsMore() : [];
     if (!r) return PRIMARY.concat(more);
     return PRIMARY.concat(more.filter(function (sc) { var id = sc[0]; return r[id] === undefined || r[id] !== false; }));
   }
   // The index of a section in the left list. A section under More opens More first.
   function secIndex(id) {
-    for (var i = 0; i < SECS.length; i++) if (SECS[i][0] === id) SET.more = true;
+    var all = secsMore();
+    for (var i = 0; i < all.length; i++) if (all[i][0] === id) SET.more = true;
     return secsNow().map(function (sc) { return sc[0]; }).indexOf(id);
   }
   // the row keys each rule hides (a heading goes when nothing under it is left)
@@ -6904,6 +7750,7 @@
     if (id === "phone") return setupPhoneRows();
     if (id === "picture") return lookRows().concat(musicRows());
     if (id === "backgrounds") return backgroundsRows();
+    if (id === "plex") return plexRows();
     if (id === "remote") return quickRows().concat(appsRows());
     if (id === "thistv") return thisTvRows();
     if (id === "more") return moreRows();
@@ -6937,6 +7784,13 @@
     if (thisTvName()) rows.push(info("tv-name", "Name", thisTvName()));
     rows.push(info("ver", t("about_version"), ver || t("about_web")));
     rows.push(info("run", t("about_running"), t(run)));
+    // home.dock_classic off: the moon is not at the top right any more, so the sleep timer is here.
+    // OK goes 15, 30, 60, 90 minutes, then Off
+    if (topGear() && quickCan("sleep")) {
+      var sm = minutesLeft();
+      rows.push({ kind: "cycle", key: "sleep-timer", label: t("sleep_timer"), value: sm ? t("off_in", { m: sm }) : t("timer_off"), sub: t("sleep_row_sub"),
+        act: function () { applySleep(nextSleep(minutesLeft())); renderSettings(); } });
+    }
     // what the account sent (names, photos, town, guest Wi-Fi) is changed in the account; this takes it off the TV
     if (peopleNow().some(function (p) { return p.src === "account"; }))
       rows.push({ kind: "action", key: "people-account-clear", label: t("people_account_clear"), danger: true, act: clearAccountHome });
@@ -6948,7 +7802,7 @@
   }
   // More: Language, Weather, Designs, Updates and Help and reset. OK on one opens it under More.
   function moreRows() {
-    return SECS.map(function (sc) {
+    return secsMore().map(function (sc) {
       return { kind: "nav", key: "more:" + sc[0], label: secName(sc[0]), act: function () {
         var i = secIndex(sc[0]);
         if (i >= 0) { SET.sec = i; SET.sub = null; SET.keyFocus = null; SET.ri = 0; enterRows(); }
@@ -7224,7 +8078,7 @@
   function imLoad() {
     if (!ON_TV) return;
     api("GET", "/api/immich").then(function (j) { IM.state = j.immich; IM.err = ""; if (imShown(false)) renderSettings(); },
-      function (e) { IM.err = (e && e.message) || "The app did not answer."; if (imShown(false)) renderSettings(); });
+      function (e) { IM.err = (e && e.message) || t("bg_app_no_answer"); if (imShown(false)) renderSettings(); });
   }
   function imShown(sub) {
     if (zone !== "settings") return false;
@@ -7232,29 +8086,41 @@
     var sc = secsNow()[SET.sec];
     return !SET.sub && !!sc && sc[0] === "backgrounds";
   }
+  // "12 photos" or "1 photo"
+  function imPhotos(n) { return t(n === 1 ? "bg_n_photo" : "bg_n_photos", { n: n }); }
   function backgroundsRows() {
-    var rows = [head("Behind the clock")];
-    if (!ON_TV) { rows.push(info("bg-only-tv", "Immich photos need the Couch TV app on this TV.")); return rows; }
+    var rows = [head(t("bg_head"))];
+    if (!ON_TV) { rows.push(info("bg-only-tv", t("bg_only_tv"))); return rows; }
     var st = IM.state;
     if (!st && !IM.busy) { IM.busy = true; setTimeout(function () { IM.busy = false; imLoad(); }, 0); }
     var on = !!(st && st.album && st.count);
-    rows.push({ kind: "check", key: "bg-scenes", label: "Built-in scenes", sub: "Night, Golden hour, Waterline, Fog and Dawn", checked: !on,
+    rows.push({ kind: "check", key: "bg-scenes", label: t("bg_scenes"), sub: t("bg_scenes_sub"), checked: !on,
       act: function () { if (on) imOff(); } });
     var signedIn = !!(st && st.signed_in);
     rows.push({ kind: "check", key: "bg-immich", label: "Immich",
-      sub: on ? st.album.name + " · " + st.count + " photos" + (st.user ? " · " + st.user : "")
-        : st && st.signed_in ? "Signed in as " + st.user + ". Pick an album."
-        : "Photos from an album on " + (st && st.server ? st.server.replace(/^https?:\/\//, "") : "your Immich"),
+      sub: on ? st.album.name + " · " + imPhotos(st.count) + (st.user ? " · " + st.user : "")
+        : st && st.signed_in ? t("bg_signed_in_pick", { user: st.user })
+        : t("bg_from_album", { server: st && st.server ? st.server.replace(/^https?:\/\//, "") : t("bg_your_immich") }),
       checked: on, act: function () { if (signedIn) imOpenAlbums(); else imOpenPhone(); } });
     if (IM.err) rows.push(info("bg-err", IM.err));
     if (st && st.signed_in) {
       rows.push(head("Immich"));
-      rows.push({ kind: "action", key: "bg-pick", label: on ? "Change album" : "Choose an album", sub: on ? "Now: " + st.album.name : "From " + st.user + "'s Immich", act: imOpenAlbums });
-      if (on) rows.push({ kind: "action", key: "bg-refresh", label: "Look for new photos now", sub: "New photos also show up by themselves within 30 minutes", act: function () {
-        api("POST", "/api/immich/refresh", {}).then(function (j) { IM.state = j.immich; SET.msg = "Looking for new photos..."; renderSettings(); }, function () {});
+      rows.push({ kind: "action", key: "bg-pick", label: on ? t("bg_change") : t("bg_choose"), sub: on ? t("bg_now", { album: st.album.name }) : t("bg_from_user", { user: st.user }), act: imOpenAlbums });
+      if (on) rows.push({ kind: "action", key: "bg-refresh", label: t("bg_refresh"), sub: t("bg_refresh_sub"), act: function () {
+        api("POST", "/api/immich/refresh", {}).then(function (j) { IM.state = j.immich; SET.msg = t("bg_looking"); renderSettings(); }, function () {});
       } });
-      rows.push({ kind: "action", key: "bg-account", label: "Use another Immich account", sub: "Sign in on your phone", act: imOpenPhone });
-      rows.push({ kind: "action", key: "bg-signout", label: "Sign out of Immich", sub: "Back to the built-in scenes", danger: true, act: imOff });
+      // the place and date near the lower edge (on unless switched off here; never the coordinates)
+      if (on) rows.push({ kind: "toggle", key: "bg-meta-line", label: t("bg_meta_line"), sub: t("bg_meta_line_sub"), value: PHOTO_META_LINE ? t("on") : t("off"), act: function () {
+        PHOTO_META_LINE = !PHOTO_META_LINE; ST.photo_meta_line = PHOTO_META_LINE; saveSettings();
+        photoMetaLine();
+      } });
+      // two narrow photos share a scene (on unless switched off here or home.photo_pairs is false)
+      if (on) rows.push({ kind: "toggle", key: "bg-pairs", label: t("bg_pairs"), sub: t("bg_pairs_sub"), value: PHOTO_PAIRS ? t("on") : t("off"), act: function () {
+        PHOTO_PAIRS = !PHOTO_PAIRS; ST.photo_pairs = PHOTO_PAIRS; saveSettings();
+        rebuildScenes();
+      } });
+      rows.push({ kind: "action", key: "bg-account", label: t("bg_account"), sub: t("bg_signin_phone"), act: imOpenPhone });
+      rows.push({ kind: "action", key: "bg-signout", label: t("bg_signout"), sub: t("bg_signout_sub"), danger: true, act: imOff });
     }
     return rows;
   }
@@ -7265,15 +8131,15 @@
     clearTimeout(IM.timer);
     IM.link = ""; IM.err = "";
     var was = IM.state ? String(IM.state.album && IM.state.album.id) + ":" + IM.state.count : "";
-    SET.sub = { id: "immich-phone", back: "bg-immich", crumb: "Backgrounds", title: function () { return "Immich on your phone"; }, rows: imPhoneRows };
+    SET.sub = { id: "immich-phone", back: "bg-immich", crumb: t("sec_backgrounds"), title: function () { return t("bg_phone_title"); }, rows: imPhoneRows };
     SET.col = "rows"; SET.ri = 0; SET.keyFocus = null; SET.msg = "";
     renderSettings();
     api("POST", "/api/immich/phone", {}).then(function (j) {
       IM.link = (j.result && j.result.url) || "";
-      if (!IM.link) IM.err = "This TV has no network address right now.";
+      if (!IM.link) IM.err = t("bg_no_address");
       if (imShown(true)) renderSettings();
       imPoll(was);
-    }, function (e) { IM.err = (e && e.message) || "The app did not answer."; if (imShown(true)) renderSettings(); });
+    }, function (e) { IM.err = (e && e.message) || t("bg_app_no_answer"); if (imShown(true)) renderSettings(); });
   }
   // while the QR is on screen: once the phone has picked an album, the home starts again with its photos
   function imPoll(was) {
@@ -7292,7 +8158,7 @@
   // Change album on the TV itself: the list from the app (/api/immich/albums), OK on one shows its photos
   function imOpenAlbums() {
     IM.albums = null; IM.albumsErr = ""; IM.picking = "";
-    SET.sub = { id: "immich-albums", back: "bg-pick", crumb: "Backgrounds", title: function () { return "Choose an album"; }, rows: imAlbumRows };
+    SET.sub = { id: "immich-albums", back: "bg-pick", crumb: t("sec_backgrounds"), title: function () { return t("bg_choose"); }, rows: imAlbumRows };
     SET.col = "rows"; SET.ri = 0; SET.keyFocus = null; SET.msg = "";
     renderSettings();
     api("GET", "/api/immich/albums").then(function (j) {
@@ -7301,7 +8167,7 @@
       if (cur) SET.keyFocus = cur;
       if (SET.sub && SET.sub.id === "immich-albums") renderSettings();
     }, function (e) {
-      IM.albumsErr = (e && e.message) || "Immich did not answer.";
+      IM.albumsErr = (e && e.message) || t("bg_immich_no_answer");
       if (SET.sub && SET.sub.id === "immich-albums") renderSettings();
     });
   }
@@ -7309,17 +8175,17 @@
     var rows = [];
     if (IM.albumsErr) {
       rows.push(info("bg-albums-err", IM.albumsErr));
-      rows.push({ kind: "action", key: "bg-albums-again", label: "Try again", act: imOpenAlbums });
-      if (/sign in/i.test(IM.albumsErr)) rows.push({ kind: "action", key: "bg-albums-phone", label: "Sign in on your phone", act: imOpenPhone });
+      rows.push({ kind: "action", key: "bg-albums-again", label: t("bg_again"), act: imOpenAlbums });
+      if (/sign in/i.test(IM.albumsErr)) rows.push({ kind: "action", key: "bg-albums-phone", label: t("bg_signin_phone"), act: imOpenPhone });
       return rows;
     }
-    if (!IM.albums) return [info("bg-albums-wait", "Getting your albums...")];
-    if (!IM.albums.length) return [info("bg-albums-none", "No albums yet", "", "Make an album in Immich, then come back here.")];
-    if (IM.picking) rows.push(info("bg-albums-busy", "Getting the photos from " + IM.picking + "..."));
+    if (!IM.albums) return [info("bg-albums-wait", t("bg_albums_wait"))];
+    if (!IM.albums.length) return [info("bg-albums-none", t("bg_albums_none"), "", t("bg_albums_none_sub"))];
+    if (IM.picking) rows.push(info("bg-albums-busy", t("bg_albums_busy", { album: IM.picking })));
     var cur = IM.state && IM.state.album ? IM.state.album.id : "";
     IM.albums.forEach(function (a) {
       rows.push({ kind: "check", key: "bg-album:" + a.id, label: a.name, checked: a.id === cur,
-        sub: a.count + (a.count === 1 ? " photo" : " photos") + (a.shared ? " · shared" : ""),
+        sub: imPhotos(a.count) + (a.shared ? " · " + t("bg_shared") : ""),
         act: function () { imChoose(a); } });
     });
     return rows;
@@ -7331,20 +8197,299 @@
     api("POST", "/api/immich/album", { id: a.id }).then(function (j) {
       IM.picking = ""; IM.state = j.immich;
       if (j.immich && j.immich.count) { restart(); return; }
-      IM.albumsErr = ""; SET.msg = a.name + " has no photos the TV can show (videos are left out)."; renderSettings();
-    }, function (e) { IM.picking = ""; IM.albumsErr = (e && e.message) || "Immich did not answer."; renderSettings(); });
+      IM.albumsErr = ""; SET.msg = t("bg_album_empty", { album: a.name }); renderSettings();
+    }, function (e) { IM.picking = ""; IM.albumsErr = (e && e.message) || t("bg_immich_no_answer"); renderSettings(); });
   }
 
   function imPhoneRows() {
     var rows = [];
     if (IM.link) {
-      rows.push({ kind: "qr", key: "bg-qr", link: IM.link, label: "Scan this with your phone's camera",
-        sub: "Sign in to Immich with your own account, then pick the album. The photos show here by themselves." });
-      rows.push(info("bg-wait", IM.state && IM.state.signed_in ? "Signed in as " + IM.state.user + ". Waiting for an album..." : "Waiting for your phone...",
-        "", "Your phone must be on the same Wi-Fi as the TV. The code works for 30 minutes."));
-    } else rows.push(info("bg-opening", IM.err || "Making a code for your phone..."));
-    rows.push({ kind: "action", key: "bg-back", label: "Done", act: function () { clearTimeout(IM.timer); SET.sub = null; SET.keyFocus = "bg-immich"; IM.state = null; renderSettings(); } });
+      rows.push({ kind: "qr", key: "bg-qr", link: IM.link, label: t("tw_scan_this"), sub: t("bg_qr_sub") });
+      rows.push(info("bg-wait", IM.state && IM.state.signed_in ? t("bg_wait_album", { user: IM.state.user }) : t("bg_wait_phone"),
+        "", t("bg_wait_sub")));
+    } else rows.push(info("bg-opening", IM.err || t("tw_making_code")));
+    rows.push({ kind: "action", key: "bg-back", label: t("bg_done"), act: function () { clearTimeout(IM.timer); SET.sub = null; SET.keyFocus = "bg-immich"; IM.state = null; renderSettings(); } });
     return rows;
+  }
+
+  // ---- Plex: each person links their own Plex account (docs/SPEC-GAP-ANALYSIS.md 1.4, contract C3) ----
+  // Only on the on-TV app (a computer at home has its own Plex setup in config.json). Link asks the app for a
+  // code (POST /api/plex/link); the person types it at plex.tv/link (or scans the QR the app drew); the app
+  // waits for Plex itself, and this page asks GET /api/plex/link?who= every 2 s while the code is on screen.
+  // No Plex token ever reaches this page.
+  function plexSub(id) {
+    var p = plexOf(id), st = plexStatus(id);
+    if (st === "relink") return p && p.home && p.via ? t("plex_st_relink_home", { name: personName(p.via) }) : t("plex_st_relink");
+    if (!p || !p.linked || st === "none") return t("plex_st_none");
+    var as = p.user ? t(p.home ? "plex_st_ok_home" : "plex_st_ok", { user: p.user }) : t("plex_st_ok_any");
+    if (st === "offline") return as + " \u00b7 " + t("plex_st_offline");
+    return as + (p.server ? " \u00b7 " + p.server : "");
+  }
+  function plexShown(id) { return zone === "settings" && !!SET.sub && SET.sub.id === id; }
+  function plexRows() {
+    var rows = [head(t("plex_head"))];
+    if (!PLEX.profiles) {
+      if (!PLEX.busy && !PLEX.err) setTimeout(function () { plexLoad(true); }, 0);
+      rows.push(info("plex-wait", PLEX.err || t("plex_loading")));
+      if (PLEX.err) rows.push({ kind: "action", key: "plex-again", label: t("bg_again"), act: function () { PLEX.err = ""; plexLoad(true); } });
+      return rows;
+    }
+    // the states again when the section is opened (a sign-in may have ended since)
+    if (!PLEX.busy && Date.now() - PLEX.at > 5000) setTimeout(function () { plexLoad(true); }, 0);
+    rows.push(info("plex-note", t("plex_note"), "", t("plex_note_sub")));
+    PEOPLE.filter(function (p) { return !p.guest; }).forEach(function (p) {
+      rows.push({ kind: "nav", key: "plex:" + p.id, avatar: p, label: p.name, sub: plexSub(p.id), act: function () { plexPerson(p.id); } });
+    });
+    if (PLEX.err) rows.push(info("plex-err", PLEX.err));
+    return rows;
+  }
+  function personName(id) { var p = PEOPLE.filter(function (x) { return x.id === id; })[0]; return p ? p.name : id; }
+  function plexPerson(id) {
+    clearTimeout(PLEX.timer);
+    PLEX.person = id; PLEX.link = null; PLEX.err = "";
+    SET.sub = { id: "plex-person", back: "plex:" + id, crumb: t("sec_plex"), title: function () { return personName(PLEX.person); }, rows: plexPersonRows };
+    SET.col = "rows"; SET.ri = 0; SET.keyFocus = null; SET.msg = "";
+    renderSettings();
+  }
+  function plexPersonRows() {
+    var id = PLEX.person, p = plexOf(id), st = plexStatus(id), rows = [];
+    rows.push(info("plex-p-state", plexSub(id), "", st === "relink" ? t("plex_st_relink_sub") : st === "offline" ? t("plex_st_offline_sub") : ""));
+    if (PLEX.err) rows.push(info("plex-p-err", PLEX.err));
+    var froms = plexHomeFroms(id);
+    // a Plex Home user whose sign-in ended: chosen again through the person whose Plex Home it is
+    if (p && p.home && p.via && st === "relink" && froms.indexOf(p.via) >= 0)
+      rows.push({ kind: "action", key: "plex-home-again", label: t("plex_home_again"), sub: t("plex_home_again_sub", { name: personName(p.via) }),
+        act: function () { plexHomeOpen(id, p.via); } });
+    if (p && p.linked && st !== "none") {
+      rows.push({ kind: "action", key: "plex-relink", label: t("plex_relink"), sub: t("plex_relink_sub"), act: function () { plexLink(id); } });
+      rows.push({ kind: "action", key: "plex-unlink", label: t("plex_unlink"), sub: t("plex_unlink_sub"), danger: true, confirmText: t("plex_unlink_confirm"),
+        act: function () { plexUnlink(id); } });
+    } else {
+      rows.push({ kind: "action", key: "plex-link", label: t("plex_link"), sub: t("plex_link_sub"), act: function () { plexLink(id); } });
+      if (froms.length) rows.push({ kind: "action", key: "plex-home", label: t("plex_home_use"),
+        sub: froms.length === 1 ? t("plex_home_use_sub", { name: personName(froms[0]) }) : t("plex_home_use_sub_many"),
+        act: function () { plexHomeStart(id, froms); } });
+    }
+    return rows;
+  }
+  function plexLink(id) {
+    clearTimeout(PLEX.timer);
+    var up = SET.sub && SET.sub.id === "plex-person" ? SET.sub : SET.sub && SET.sub.id === "plex-link" ? SET.sub.up : null;
+    PLEX.link = null; PLEX.linkWho = id; PLEX.linkState = "opening"; PLEX.err = "";
+    SET.sub = { id: "plex-link", back: up ? (plexOf(id) && plexOf(id).linked ? "plex-relink" : "plex-link") : "plex:" + id, up: up, crumb: t("sec_plex"),
+      title: function () { return t("plex_link_title", { name: personName(PLEX.linkWho) }); }, rows: plexLinkRows };
+    SET.col = "rows"; SET.ri = 0; SET.keyFocus = null; SET.msg = "";
+    renderSettings();
+    var mine = id, ask = ++PLEX.ask;
+    api("POST", "/api/plex/link", { who: id }, 15000).then(function (j) {
+      if (ask !== PLEX.ask || !plexShown("plex-link")) return;
+      if (!j || !j.code) { PLEX.linkState = "error"; PLEX.err = t("plex_no_code"); renderSettings(); return; }
+      PLEX.link = { code: String(j.code), url: String(j.url || "https://plex.tv/link"), svg: typeof j.qr_svg === "string" && /^\s*<svg[\s>]/i.test(j.qr_svg) ? j.qr_svg : "",
+        until: Date.now() + (Number(j.expires_s) > 0 ? Number(j.expires_s) * 1000 : 15 * 60000) };
+      PLEX.linkState = "waiting";
+      renderSettings();
+      plexPoll(mine, ask);
+    }, function (e) {
+      if (ask !== PLEX.ask || !plexShown("plex-link")) return;
+      PLEX.linkState = "error"; PLEX.err = (e && e.message) || t("plex_no_code"); renderSettings();
+    });
+  }
+  // while the code is on screen: linked, back to the person with the new state; expired, a new code on OK
+  function plexPoll(mine, ask) {
+    clearTimeout(PLEX.timer);
+    PLEX.timer = setTimeout(function () {
+      if (ask !== PLEX.ask || !plexShown("plex-link") || PLEX.linkState !== "waiting") return;
+      if (PLEX.link && Date.now() > PLEX.link.until) { PLEX.linkState = "expired"; renderSettings(); return; }
+      api("GET", "/api/plex/link?who=" + encodeURIComponent(mine), null, 9000).then(function (j) {
+        if (ask !== PLEX.ask || !plexShown("plex-link") || PLEX.linkState !== "waiting") return;
+        var st = j && j.state;
+        if (st === "linked") { plexLinked(mine); return; }
+        if (st === "expired") { PLEX.linkState = "expired"; renderSettings(); return; }
+        plexPoll(mine, ask);
+      }, function () { plexPoll(mine, ask); });
+    }, PLEX_POLL_MS);
+  }
+  var PLEX_POLL_MS = 2000;
+  function plexLinked(id) {
+    PLEX.linkState = "linked"; PLEX.link = null;
+    plexLoad(true).then(function () {
+      if (plexShown("plex-link")) { var up = SET.sub.up || null; SET.keyFocus = up ? "plex-relink" : "plex:" + id; SET.sub = up; }
+      SET.msg = t("plex_linked_msg", { name: personName(id) });
+      if (zone === "settings") renderSettings();
+      plexShelf(id);
+    });
+  }
+  function plexUnlink(id) {
+    api("POST", "/api/plex/unlink", { who: id }, 9000).then(function () {
+      return plexLoad(true);
+    }).then(function () {
+      SET.msg = t("plex_unlinked_msg", { name: personName(id) });
+      if (zone === "settings") renderSettings();
+      plexShelf(id);
+    }, function (e) { PLEX.err = (e && e.message) || t("plex_no_answer"); if (zone === "settings") renderSettings(); });
+  }
+  // the person on the couch linked or unlinked: their Keep watching again, from the app
+  function plexShelf(id) {
+    if (id !== who || !KW_ON) return;
+    loadShows().then(function (ok) { if (ok) shelfAgain(); }, function () {});
+  }
+  function plexLinkRows() {
+    var rows = [], L = PLEX.link;
+    if (PLEX.linkState === "waiting" && L) {
+      var site = t("plex_code_sub", { site: L.url.replace(/^https?:\/\//, "").replace(/\/$/, "") });
+      // the code sits beside the QR in one row, so both show without scrolling
+      if (L.svg) rows.push({ kind: "qr", key: "plex-qr", svg: L.svg, big: L.code, label: site, sub: t("plex_qr") + ". " + t("plex_qr_sub") });
+      else rows.push({ kind: "code", key: "plex-code", label: L.code, sub: site });
+      rows.push(info("plex-wait-link", t("plex_waiting"), "", t("plex_waiting_sub")));
+    } else if (PLEX.linkState === "expired") {
+      rows.push(info("plex-expired", t("plex_expired")));
+      rows.push({ kind: "action", key: "plex-new", label: t("plex_new_code"), act: function () { plexLink(PLEX.linkWho); } });
+    } else if (PLEX.linkState === "error") {
+      rows.push(info("plex-link-err", PLEX.err || t("plex_no_code")));
+      rows.push({ kind: "action", key: "plex-new", label: t("bg_again"), act: function () { plexLink(PLEX.linkWho); } });
+    } else rows.push(info("plex-opening", t("plex_making_code")));
+    rows.push({ kind: "action", key: "plex-cancel", label: t("cancel"), act: function () {
+      clearTimeout(PLEX.timer); PLEX.ask++; PLEX.linkState = ""; PLEX.link = null;
+      SET.keyFocus = SET.sub.back; SET.sub = SET.sub.up || null;
+    } });
+    return rows;
+  }
+
+  // ---- Plex Home: a managed Plex Home user (no Plex sign-in of their own) for a person, through someone on this
+  // TV already linked who is in that Plex Home (GET /api/plex/home?from=, POST /api/plex/home/use). A Home user
+  // with a PIN types it once on kids.js's number pad (NumberPad, dots only); this page sends it in that one call
+  // and keeps it nowhere. The app wipes it once plex.tv has it.
+  function plexPadOn() { return !!(window.NumberPad && window.NumberPad.isOpen()); }
+  function plexPadBack() {
+    if (!plexPadOn()) return false;
+    window.NumberPad.close();
+    if (PLEX.home) PLEX.home.state = "list";
+    if (zone === "settings") renderSettings();
+    return true;
+  }
+  // the people linked with their own Plex sign-in, whose Plex Home another person may use
+  function plexHomeFroms(id) {
+    return PEOPLE.filter(function (x) {
+      var p = plexOf(x.id), st = plexStatus(x.id);
+      return x.id !== id && !x.guest && p && p.linked && !p.home && (st === "ok" || st === "offline");
+    }).map(function (x) { return x.id; });
+  }
+  function plexHomeStart(id, froms) {
+    if (froms.length === 1) { plexHomeOpen(id, froms[0]); return; }
+    var up = SET.sub;
+    SET.sub = { id: "plex-home-from", back: "plex-home", up: up, crumb: t("sec_plex"),
+      title: function () { return t("plex_home_title", { name: personName(id) }); },
+      rows: function () {
+        var rows = [info("plex-home-which", t("plex_home_which"))];
+        plexHomeFroms(id).forEach(function (f) {
+          var fp = PEOPLE.filter(function (x) { return x.id === f; })[0];
+          rows.push({ kind: "nav", key: "plex-from:" + f, avatar: fp, label: personName(f), sub: plexSub(f), act: function () { plexHomeOpen(id, f); } });
+        });
+        return rows;
+      } };
+    SET.col = "rows"; SET.ri = 0; SET.keyFocus = null; SET.msg = "";
+    renderSettings();
+  }
+  function plexHomeOpen(id, from) {
+    var up = SET.sub;
+    PLEX.home = { who: id, from: from, state: "loading", users: [], err: "", ask: ++PLEX.ask };
+    SET.sub = { id: "plex-home", back: up && up.id === "plex-home-from" ? "plex-from:" + from : plexStatus(id) === "relink" ? "plex-home-again" : "plex-home", up: up, crumb: t("sec_plex"),
+      title: function () { return t("plex_home_title", { name: personName(id) }); }, rows: plexHomeRows };
+    SET.col = "rows"; SET.ri = 0; SET.keyFocus = null; SET.msg = "";
+    renderSettings();
+    var H = PLEX.home;
+    api("GET", "/api/plex/home?from=" + encodeURIComponent(from), null, 15000).then(function (j) {
+      if (PLEX.home !== H || !plexShown("plex-home")) return;
+      H.users = j && j.users && j.users.length ? j.users : [];
+      H.state = "list";
+      // the focus on the first Home user that can be chosen
+      var first = H.users.filter(function (u) { return u && !u.admin && (!u.linked_to || u.linked_to === H.who); })[0];
+      if (first) { SET.col = "rows"; SET.keyFocus = "plex-hu:" + first.id; }
+      renderSettings();
+    }, function (e) {
+      if (PLEX.home !== H || !plexShown("plex-home")) return;
+      H.state = "error"; H.err = plexHomeErr(e, from); renderSettings();
+    });
+  }
+  function plexHomeErr(e, from) {
+    var k = e && e.reply && e.reply.error;
+    if (k === "from_relink") return t("plex_home_from_relink", { name: personName(from) });
+    if (k === "no_home") return t("plex_home_no_home", { name: personName(from) });
+    if (k === "wait") return t("plex_home_wait");
+    if (k === "pin") return t("plex_home_pin_wrong");
+    return (e && e.reply && e.reply.message) || (e && e.message) || t("plex_no_answer");
+  }
+  function plexHomeRows() {
+    var H = PLEX.home, rows = [];
+    if (!H) return rows;
+    if (H.state === "loading") rows.push(info("plex-home-wait", t("plex_home_loading", { name: personName(H.from) })));
+    else if (H.state === "error") {
+      rows.push(info("plex-home-err", H.err || t("plex_no_answer")));
+      rows.push({ kind: "action", key: "plex-home-again", label: t("bg_again"), act: function () { SET.sub = SET.sub.up || null; plexHomeOpen(H.who, H.from); } });
+    } else {
+      rows.push(info("plex-home-note", t("plex_home_note", { name: personName(H.from) }), "", t("plex_home_note_sub")));
+      if (H.err) rows.push(info("plex-home-msg", H.err));
+      var shown = 0;
+      H.users.forEach(function (u) {
+        if (!u || u.admin) return;   // the Plex Home's admin links with their own sign-in
+        shown++;
+        var key = "plex-hu:" + u.id;
+        if (u.linked_to && u.linked_to !== H.who) {
+          rows.push(info(key, String(u.title || ""), "", t("plex_home_taken", { name: personName(u.linked_to) })));
+          return;
+        }
+        rows.push({ kind: "action", key: key, label: String(u.title || ""), sub: u.protected ? t("plex_home_has_pin") : t("plex_home_no_pin"),
+          act: function () { plexHomePick(u); } });
+      });
+      if (!shown) rows.push(info("plex-home-none", t("plex_home_none")));
+      if (H.state === "using") rows.push(info("plex-home-using", t("plex_home_using")));
+    }
+    rows.push({ kind: "action", key: "plex-home-cancel", label: t("cancel"), act: function () {
+      if (plexPadOn()) window.NumberPad.close();
+      PLEX.ask++; PLEX.home = null; SET.keyFocus = SET.sub.back; SET.sub = SET.sub.up || null;
+    } });
+    return rows;
+  }
+  function plexHomePick(u) {
+    var H = PLEX.home;
+    if (!H || H.state === "using") return;
+    H.err = "";
+    if (!u.protected) { plexHomeUse(u, null); return; }
+    window.NumberPad.open({ title: t("plex_home_pin_title", { user: String(u.title || "") }), sub: t("plex_home_pin_sub"),
+      hint: t("plex_home_pin_hint"), wait: t("plex_home_using"), len: 4,
+      done: function (code) { plexHomeUse(u, code); code = null; },
+      cancel: function () { if (PLEX.home === H) H.state = "list"; if (zone === "settings") renderSettings(); } });
+  }
+  function plexHomeUse(u, code) {
+    var H = PLEX.home, body = { who: H.who, from: H.from, user_id: u.id };
+    if (code) body.pin = code;
+    code = null;
+    H.state = "using"; renderSettings();
+    api("POST", "/api/plex/home/use", body, 30000).then(function (j) {
+      body.pin = null;
+      if (plexPadOn()) window.NumberPad.close();
+      if (PLEX.home !== H) return;
+      // back on the person's page, linked (the answer carries everyone's Plex state)
+      if (plexShown("plex-home")) {
+        var up = SET.sub.up || null;
+        if (up && up.id === "plex-home-from") up = up.up || null;
+        SET.sub = up; SET.keyFocus = up ? "plex-relink" : "plex:" + H.who;
+      }
+      PLEX.home = null;
+      if (j && j.profiles && typeof j.profiles === "object") { PLEX.profiles = j.profiles; PLEX.at = Date.now(); }
+      SET.msg = t("plex_home_linked_msg", { name: personName(H.who), user: String(u.title || "") });
+      if (zone === "settings") renderSettings();
+      plexShelf(H.who);
+    }, function (e) {
+      body.pin = null;
+      if (PLEX.home !== H) { if (plexPadOn()) window.NumberPad.close(); return; }
+      var k = e && e.reply && e.reply.error;
+      if (k === "pin" && plexPadOn()) { H.state = "list"; window.NumberPad.wrong(t("plex_home_pin_wrong")); return; }
+      if (k === "pin_required" && !plexPadOn()) { H.state = "list"; u.protected = true; plexHomePick(u); return; }
+      if (plexPadOn()) window.NumberPad.close();
+      H.state = "list"; H.err = plexHomeErr(e, H.from);
+      if (zone === "settings") renderSettings();
+    });
   }
 
   function inboxRows() {
@@ -7781,12 +8926,12 @@
     }
     rows.push(head(t("scenes_head")));
     rows.push(info("photos-count-look", photoCountText()));
-    if (IMMICH) rows.push({ kind: "action", key: "scenes-immich", label: "Showing your Immich album: " + (IMMICH.album || "photos"),
-      sub: "Change it in Backgrounds", act: function () { goBackgrounds(); } });
+    if (IMMICH) rows.push({ kind: "action", key: "scenes-immich", label: t("bg_showing", { album: IMMICH.album || t("bg_photos") }),
+      sub: t("bg_change_in"), act: function () { goBackgrounds(); } });
     if (!IMMICH) st.order.forEach(function (id) {
       var sc = sceneById(id);
       if (!sc) return;
-      var label = sc.dailyBing ? t("scene_bing_daily") : sc.own ? t("scene_photo", { n: sc.n }) : sc.mine ? sc.name || t("scene_mine", { n: sc.n }) : t("scene_" + id);
+      var label = sceneLabel(sc);
       rows.push({ kind: "check", key: "scene:" + id, label: label,
         thumb: sc.src || (sc.photo ? "backgrounds/" + sc.photo + ".jpg" : ""), checked: st.off.indexOf(id) < 0,
         act: function () { toggleScene(id); }, move: function (d) { moveScene(id, d); } });
@@ -8424,7 +9569,7 @@
     if (o.line < DOCK_APPS) { o.packages.splice(o.line, 0, pkg); o.line += 1; }
     else {
       o.packages.splice(o.line - 1, 0, pkg);
-      SET.msg = t("moved_more", { name: nameOf(o.packages[o.line]) });
+      SET.msg = t(DOCK_CLASSIC ? "moved_more" : "moved_all", { name: nameOf(o.packages[o.line]) });
     }
     persistOrder();
   }
@@ -8547,6 +9692,7 @@
   }
   function quickNeeds(q) {
     if (q === "sleep" && OFFLINE && !nativeSleep()) return t("quick_needs_bridge");
+    if (q === "sleep" && topGear()) return t("quick_sleep_moved");
     if (q === "picture" && (OFFLINE || !picShown)) return t("quick_needs_picture");
     if (q === "headphones" && OFFLINE && !(TV && TV.openSettingsScreen)) return t("quick_needs_bridge");
     if (q === "input" && OFFLINE && !nativeInputs()) return t("quick_needs_inputs");
@@ -8620,7 +9766,7 @@
     var was = updReady();
     UPD = s && typeof s === "object" ? s : updRead();
     if (zone === "settings") renderSettings();
-    else if (updReady() !== was) renderGrid();
+    else if (updReady() !== was) { renderGrid(); if (topGear()) renderQuick(); }   // the dot on the gear, wherever it is
     updTell();
   }
   // Once per release, a line on the home; the gear tile's dot stays until it is installed.
@@ -8696,6 +9842,12 @@
   }
   document.addEventListener("visibilitychange", function () { if (!document.hidden) updFront(); });
   function askRows() {
+    // Plex (1.6): Open Plex, Don't ask again on this TV (a tick that waits for Open Plex), Cancel
+    if (askKind === "plex") {
+      return [[ICONS.launch, t("plex_ask_open"), t("plex_ask_open_sub"), "open"],
+        [PLEX_ASK.noask ? ICONS.check : ICONS.sliders, t("plex_ask_noask"), t(PLEX_ASK.noask ? "plex_ask_noask_on" : "plex_ask_noask_sub"), "noask"],
+        [ICONS.chevron, t("cancel"), "", "cancel"]];
+    }
     if (askKind === "dev") {
       return [[ICONS.devmode, t("dev_ask_yes"), t("dev_ask_yes_sub")], [ICONS.sliders, t("dev_ask_no"), t("dev_ask_no_sub")]];
     }
@@ -8705,6 +9857,10 @@
     return [[ICONS.download, t("upd_ask_yes"), t("upd_ask_yes_sub")], [ICONS.sliders, t("upd_ask_no"), t("upd_ask_no_sub")]];
   }
   function askHead() {
+    if (askKind === "plex") {
+      var u = PLEX_ASK.it && PLEX_ASK.it.plex_user;
+      return ["plex_ask", u ? "plex_ask_sub" : "plex_ask_sub_any", { user: u || "" }];
+    }
     if (askKind === "dev") return ["dev_ask", "dev_ask_sub"];
     if (askKind === "home") return ["home_ask", "home_ask_sub"];
     return ["upd_ask", "upd_ask_sub"];
@@ -8713,16 +9869,56 @@
     var pop = $("gear-pop");
     var head = askHead();
     var items = askRows();
-    pop.innerHTML = '<div class="ask-h"><b>' + esc(t(head[0])) + "</b><small>" + esc(t(head[1])) + "</small></div>" +
+    pop.innerHTML = '<div class="ask-h"><b>' + esc(t(head[0], head[2])) + "</b><small>" + esc(t(head[1], head[2])) + "</small></div>" +
       items.map(function (it, i) {
-        return '<div class="grow' + (i === ai ? " focus" : "") + '" role="menuitem"><i>' + it[0] + "</i><span><b>" +
-          esc(it[1]) + "</b><small>" + esc(it[2]) + "</small></span></div>";
+        return '<div class="grow' + (i === ai ? " focus" : "") + '" role="menuitem"' + (it[3] ? ' data-act="' + it[3] + '"' : "") + "><i>" + it[0] + "</i><span><b>" +
+          esc(it[1]) + "</b>" + (it[2] ? "<small>" + esc(it[2]) + "</small>" : "") + "</span></div>";
       }).join("");
     pop.style.left = pop.style.top = "";
     pop.classList.add("on", "ask");
+    pop.classList.toggle("plex-ask", askKind === "plex");
     document.documentElement.classList.add("gearing");
   }
+  // ---- Plex: an honest handoff (docs/SPEC-GAP-ANALYSIS.md 1.6, spec 5.3) ----
+  // couch-tv cannot tell the Plex app who to play as, and cannot check who it is signed in as. So OK on a
+  // Plex card first says so and names the Plex user whose list this is; Open Plex then opens the Plex app,
+  // the same way an app tile does. "Don't ask again" is kept on this TV only (tvhome.plex.noask). The sheet
+  // never says the handoff is verified: the app's capability.verified_handoff is not trusted for that here.
+  var PLEX_ASK = { it: null, noask: false, back: null };
+  var PLEX_NOASK = "tvhome.plex.noask";
+  function plexAsk(it) {
+    if (kept(PLEX_NOASK) === 1) { plexOpen(it); return; }
+    PLEX_ASK = { it: it, noask: false, back: s };
+    askKind = "plex"; zone = "updask"; ai = 0;
+    clearFocus();
+    renderAsk();
+  }
+  function plexAnswer(act) {
+    if (act === "noask") { PLEX_ASK.noask = !PLEX_ASK.noask; renderAsk(); return; }
+    var it = PLEX_ASK.it;
+    $("gear-pop").classList.remove("on", "ask", "plex-ask");
+    document.documentElement.classList.remove("gearing");
+    askKind = "upd";
+    zone = "shelf";
+    s = Math.max(0, Math.min(PLEX_ASK.back || 0, shelfEls.length - 1));
+    if (!shelfEls.length) startFocus();
+    paintFocus();
+    if (act !== "open" || !it) { PLEX_ASK = { it: null, noask: false, back: null }; return; }
+    if (PLEX_ASK.noask) keep(PLEX_NOASK, 1);
+    PLEX_ASK = { it: null, noask: false, back: null };
+    plexOpen(it);
+  }
+  // the Plex app, opened like its tile: this TV's own launch, else /api/launch
+  function plexOpen(it) {
+    var pkg = (it && it.app && it.app.package) || PLEX_PKG;
+    status(t("plex_opening"), true);
+    opened(pkg);
+    if (TV && tvLaunch(pkg)) { status(""); return; }
+    api("POST", "/api/launch", { app: (it && it.app && it.app.id) || pkg }).then(function () { status(""); },
+      function (e) { status(tBridge(e.key, e.vars, e.message)); });
+  }
   function answerAsk(yes) {
+    if (askKind === "plex") { plexAnswer(yes ? "open" : "cancel"); return; }
     $("gear-pop").classList.remove("on", "ask");
     document.documentElement.classList.remove("gearing");
     zone = "grid";
@@ -8809,7 +10005,8 @@
     var r = kept(ST_KEY);
     if (r && r.s && typeof r.s === "object" && Object.keys(r.s).length) return false;
     return !["tvhome.apps.seen", "tvhome.home.asked", "tvhome.update.told", "tvhome.update.done", "tvhome.look", "tvhome.order.tv",
-      "tvhome.people.list", "tvhome.people.order", "tvhome.devmode.asked"].some(function (k) { return kept(k) != null; });
+      "tvhome.people.list", "tvhome.people.order", "tvhome.devmode.asked"].some(function (k) { return kept(k) != null; }) &&
+      !(dockWho() && kept(orderKey(dockWho())) != null);
   }
   // what this start does: show it (true) or not. Kept the first time, so it is decided once per TV.
   function welcomeDue(fresh) {
@@ -9348,6 +10545,10 @@
       "</span>" + (r.sub ? "<small>" + esc(r.sub) + "</small>" : "") + "</div>";
     // a QR code drawn in the page (qr.js), with one line beside it: the update steps on a phone
     if (r.kind === "qr" && r.url) return '<div class="sqr"><span class="sqr-code" data-qr="' + esc(r.url) + '"></span><small>' + esc(r.label) + "</small></div>";
+    // a QR the on-TV app drew (Plex's link code): shown as a picture, so nothing in it can run
+    if (r.kind === "qr" && r.svg) return '<div class="sqr"><span class="sqr-code"><img class="sqr-img" alt="" src="data:image/svg+xml;charset=utf-8,' +
+      esc(encodeURIComponent(r.svg)) + '"></span><span class="sl">' + (r.big ? '<b class="sqr-big">' + esc(r.big) + "</b>" : "") + "<b>" + esc(r.label) + "</b>" +
+      (r.sub ? "<small>" + esc(r.sub) + "</small>" : "") + "</span></div>";
     // a QR for the phone (qr.js, drawn here: the link never leaves the TV to be drawn)
     if (r.kind === "qr") {
       var svg = "";
@@ -9566,9 +10767,10 @@
     // the first-run welcome: Home settings stays one press away (the welcome counts as answered)
     if (zone === "welcome") { welcomeClose("settings"); startFocus(); paintFocus(); }
     if (zone === "makeit") makeitClose();
+    if (plexPadBack()) return;
     if (kidsOn()) { window.KidsMode.askPin(); return; }
     if (idlePhotoInput(null)) return;
-    if (zone === "gear" || zone === "settings" || zone === "smart" || zone === "remind" || zone === "appmenu" || zone === "shelfmenu" || zone === "updask" || zone === "inputs") { goHome(); return; }
+    if (zone === "gear" || zone === "settings" || zone === "smart" || zone === "remind" || zone === "appmenu" || zone === "shelfmenu" || zone === "updask" || zone === "inputs" || zone === "photoinfo") { goHome(); return; }
     openGear();
   }
 
@@ -9751,6 +10953,7 @@
     }
     if (zone === "welcome") { welcomeKey(e); return; }   // the first-run welcome has the remote
     if (zone === "makeit") { makeitKey(e); return; }     // the first-run Make it yours card
+    if (plexPadOn()) { okReset(); if (window.NumberPad.key(e)) e.preventDefault(); return; }   // a Plex Home PIN (Home settings, Plex)
     if (kidsOn()) { okReset(); if (window.KidsMode.key(e)) e.preventDefault(); return; }
     if (idlePhotoInput(e)) return;
     if (typingKey(e)) return;   // typing a place or a name: the keys belong to the text box
@@ -9797,7 +11000,7 @@
       e.stopPropagation();
       return;
     }
-    if (kidsOn()) { if (isOk(e)) e.preventDefault(); okReset(); return; }
+    if (kidsOn() || plexPadOn()) { if (isOk(e)) e.preventDefault(); okReset(); return; }
     var arrow = arrowOf(e);
     if (arrow) {   // the end of a single press at an end: go round (a held key cleared wrapPending)
       var w = wrapPending, p = arrowPress;
@@ -9875,12 +11078,26 @@
   }
   function bridgeOrder(j) {
     data.order = { saved: !!j.saved, line: j.line, packages: (j.apps || []).map(function (a) { return a.package; }) };
-    var lo = kept("tvhome.order.tv");
+    var w = dockWho(), lo = keptOrder();
     if (lo && lo.pending && lo.packages) {
       data.order = { saved: true, line: lo.line, packages: lo.packages };
-      api("POST", "/api/app-order", { order: lo.packages, line: lo.line })
-        .then(function () { lo.pending = false; keep("tvhome.order.tv", lo); }, function () {});
+      var b = { order: lo.packages, line: lo.line };
+      if (w) b.who = w;
+      api("POST", "/api/app-order", b)
+        .then(function () { lo.pending = false; keep(orderKey(w), lo); }, function () {});
     }
+  }
+  // the dock of the person watching, asked for again after a switch (an answer from before another switch is dropped)
+  function loadOrder() {
+    var gen = WHO_GEN;
+    return api("GET", orderPath()).then(function (j) {
+      if (gen !== WHO_GEN || lift) return;
+      bridgeOrder(j);
+      if (zone === "settings" || zone === "pmenu") return;
+      renderGrid();
+      g = Math.max(0, Math.min(g, gridEls.length - 1));
+      if (zone === "grid") paintFocus();
+    }, function () {});
   }
 
   function sendWatchNext() {
@@ -9903,7 +11120,7 @@
     // page still comes in (the town, a photo), so the next change made here does not undo it
     if (zone === "settings" && !lift && !OFFLINE && data.bridge !== false) return syncSettings().then(function () {}, function () {});
     // never reshuffle under something being moved, or under the settings screen
-    if (lift || zone === "pmenu" || zone === "settings" || zone === "gear" || zone === "smart" || zone === "remind" || zone === "updask") return Promise.resolve();
+    if (lift || zone === "pmenu" || zone === "settings" || zone === "gear" || zone === "smart" || zone === "remind" || zone === "updask" || zone === "photoinfo") return Promise.resolve();
     if (refreshing && Date.now() - refreshAt < 1500) return refreshing;
     refreshAt = Date.now();
     return refreshing = refreshNow();
@@ -9915,19 +11132,7 @@
       else if (window.MOCK_APPS) data.apps = sortApps(window.MOCK_APPS.slice());
       data.bridge = false;
       // Keep watching with no computer: Android's own Watch Next list, the same for everyone in the house
-      if (TV && TV.watchNext && KW_ON) {
-        var wn = [];
-        try { wn = JSON.parse(TV.watchNext()) || []; } catch (e) {}
-        var skipPkgs = (window.COUCH_CONFIG && window.COUCH_CONFIG.home && window.COUCH_CONFIG.home.skip_watch_next) || [];
-        var dismissed = kept("tvhome.dismissed_shows") || [];
-        wn = wn.filter(function (it) {
-          var pkg = (it.app && it.app.package) || it.package || "";
-          var id = String(it.id || "");
-          var sig = pkg + "|" + (it.title || "");
-          return skipPkgs.indexOf(pkg) === -1 && dismissed.indexOf(id) === -1 && dismissed.indexOf(sig) === -1;
-        });
-        PEOPLE.forEach(function (p) { data.showsBy[p.id] = wn; });
-      }
+      fillWatchNext();
       detectNew();
       status(ALONE ? "" : t("computer_off"), true);
       render();
@@ -9940,34 +11145,29 @@
       (j.tvs || []).forEach(function (x) { if (x.id === id || (!me && (j.tvs || []).length === 1)) me = x; });
       devWarn(me && me.devmode);
     }, function () {});
+    // whoever the phone remote or this TV last set as watching
+    var whoAsk = people.then(function () { return api("GET", "/api/who"); }).then(function (j) {
+      srvGen(j);
+      if (j && PEOPLE.some(function (p) { return p.id === j.who; }) && !touched && j.who !== who) {
+        who = j.who;
+        whoChanged(false);
+      }
+    });
     var jobs = [
-      people.then(function () {
+      // then that person's Keep watching only (1.5: other people's lists are not asked for, see whoChanged and othersSoon)
+      whoAsk.then(null, function () {}).then(function () {
         if (!KW_ON) return null;   // Keep watching is off: no calls for it
-        return Promise.all(PEOPLE.map(function (p) {
-          return api("GET", "/api/continue?who=" + p.id, null, 9000).then(function (j) {
-            var dismissed = kept("tvhome.dismissed_shows") || [];
-            var items = (j.items || []).filter(function (it) {
-              var pkg = (it.app && it.app.package) || it.package || "";
-              var id = String(it.id || "");
-              var sig = pkg + "|" + (it.title || "");
-              return dismissed.indexOf(id) === -1 && dismissed.indexOf(sig) === -1;
-            });
-            data.showsBy[p.id] = items.slice(0, KEEP_MAX);
-            // that person's YouTube videos, shown under the YouTube tile alone (home.shelf_follows_app)
-            data.videosBy[p.id] = (j.videos || []).filter(function (it) {
-              return dismissed.indexOf(String(it.id || "")) === -1 && dismissed.indexOf(pkgOf(it) + "|" + (it.title || "")) === -1;
-            }).slice(0, KEEP_MAX);
-          });
-        }));
+        return loadShows();
       }),
       api("GET", "/api/screens").then(function (j) { data.screens = j.screens || []; }),
-      // whoever the phone remote or this TV last set as watching
-      api("GET", "/api/who").then(function (j) {
-        return people.then(function () { if (PEOPLE.some(function (p) { return p.id === j.who; }) && !touched) { who = j.who; } });
-      }),
+      whoAsk,
       (TV || PREVIEW || MOCK) ? Promise.resolve() : api("GET", "/api/apps").then(function (j) { data.bridgeApps = j.apps || []; }),
       // the order arranged on the phone (or with this TV's remote)
-      NIGHT ? api("GET", "/api/app-order").then(bridgeOrder) : Promise.resolve(),
+      // (on the on-TV app each person's own: asked for once it is known who is watching)
+      !NIGHT ? Promise.resolve() : !ON_TV ? api("GET", "/api/app-order").then(bridgeOrder) : whoAsk.then(null, function () {}).then(function () {
+        var gen = WHO_GEN;
+        return api("GET", orderPath()).then(function (j) { if (gen === WHO_GEN) bridgeOrder(j); });
+      }),
       // Home settings: the bridge keeps a copy, so the phone and this TV agree
       // (a new design's widget values are sorted only after this first look, so the phone's town or photos win)
       syncSettings().then(wsAfterSync, function (e) { wsAfterSync(); throw e; }),
@@ -9977,18 +11177,20 @@
       // kids mode: the shelves as the phone left them (kids.js)
       window.KidsMode ? window.KidsMode.refresh() : Promise.resolve(),
       // the guest's name, if the phone remote changed it
-      guestSync()
+      guestSync(),
+      // on the on-TV app: whose Plex is linked, and whose sign-in ended (at most every 30 s)
+      KW_ON ? plexLoad(false) : Promise.resolve()
     ];
     return Promise.all(jobs.map(function (p) { return p.then(function () { return true; }, function () { return false; }); }))
       .then(function (ok) {
-        if (lift || zone === "pmenu" || zone === "settings" || zone === "gear" || zone === "smart" || zone === "remind" || zone === "updask") return;
+        if (lift || zone === "pmenu" || zone === "settings" || zone === "gear" || zone === "smart" || zone === "remind" || zone === "updask" || zone === "photoinfo") return;
         data.bridge = ok[0] || ok[2];
         var apps = TV ? nativeApps() : (window.MOCK_APPS ? window.MOCK_APPS.slice() : null);
         if (!apps) apps = (data.bridgeApps || []).filter(function (a) { return a.installed !== false && a.id !== "home"; })
           .map(function (a) { return { kind: "app", id: a.id, name: a.name, package: a.package, colour: a.colour }; });
         data.apps = sortApps(apps);
         if (!data.bridge) {   // no bridge: the order this TV keeps itself
-          var lo = kept("tvhome.order.tv");
+          var lo = keptOrder();
           if (lo && lo.packages) data.order = { saved: true, line: lo.line, packages: lo.packages };
         }
         reportApps();
@@ -10448,8 +11650,19 @@
     if (s.why === "access" && TV && TV.openUsageAccess) rows.push({ kind: "action", key: "ah-screen-allow", label: "Allow screen time", sub: "Opens the TV's Usage access list: switch on Home", act: function () { if (!TV.openUsageAccess()) SET.msg = "This TV has no such screen. Ask whoever set up Couch TV to switch on screen time from their computer."; SCR.at = 0; } });
     return rows;
   }
-  function timeStr(d) { var h = d.getHours(), m = d.getMinutes(); return CLOCK24 ? h + ":" + (m < 10 ? "0" : "") + m : (h % 12 || 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? "am" : "pm"); }
-  function shortDay(ms) { var d = new Date(ms); return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()] + " " + d.getDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()]; }
+  // the time and a short day for the At home rows: English as it always was, other languages the way they
+  // write them (the TV's locale, from i18n.js), "14:05" and "fre. 3. jan." in Danish
+  function timeStr(d) {
+    var h = d.getHours(), m = d.getMinutes();
+    return CLOCK24 ? h + ":" + (m < 10 ? "0" : "") + m : (h % 12 || 12) + ":" + (m < 10 ? "0" : "") + m + t(h < 12 ? "am" : "pm");
+  }
+  function shortDay(ms) {
+    var d = new Date(ms), l = window.I18N ? I18N.lang() : "en";
+    if (l !== "en") {
+      try { return d.toLocaleDateString(I18N.locale(), { weekday: "short", day: "numeric", month: "short" }); } catch (e) {}
+    }
+    return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()] + " " + d.getDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()];
+  }
   function openList(li) {
     var up = SET.sub;
     SET.sub = { up: up, back: "ah-list:" + li, crumb: "At home", title: function () { var l = (AH.store.get().lists || [])[li]; return l ? l.name : ""; }, rows: function () {
@@ -10976,10 +12189,15 @@
   // Picks for you: each person's Keep watching (no kids or guest profiles' shows are picked for others)
   function householdData() {
     if (NOBODY || !KW_ON) return [];
+    othersSoon();   // the other people's lists are asked for only now, while a widget wants them (1.5)
     return PEOPLE.map(function (p) {
       var kid = !!(window.KidsMode && window.KidsMode.isKid && window.KidsMode.isKid(p)) || !!p.kid;
-      return { id: p.id, name: p.name, kid: kid, guest: !!p.guest, shows: (data.showsBy[p.id] || []).slice(0, KEEP_MAX) };
+      return { id: p.id, name: p.name, kid: kid, guest: !!p.guest, shows: ownedShows(p.id).slice(0, KEEP_MAX) };
     });
+  }
+  // a person's Keep watching: the person watching's own list, or another person's asked for by othersSoon
+  function ownedShows(id) {
+    return id === who ? data.showsBy[who] || [] : othersShows(id);
   }
   // OK on a pick: the show, in its own app, the way Keep watching opens it (as its owner's)
   function playPick(i) {
@@ -10989,7 +12207,7 @@
   // one of a person's own Keep watching shows (Picks for you, or a Keep watching widget set to that
   // person): in its own app, the way Keep watching opens it, as its owner's
   function playOwned(owner, i) {
-    var p = { owner: owner }, it = (data.showsBy[owner] || [])[i];
+    var p = { owner: owner }, it = ownedShows(owner)[i];
     if (!it) return;
     status(it.app ? t("opening_in", { title: it.title, app: it.app.name }) : t("opening", { title: it.title }), true);
     if (it.wn && TV && TV.openWatchNext) {
@@ -11702,7 +12920,7 @@
         else if (what === "gear") openGear();
         else if (what === "place" || what === "wset") openWidgetPage(arg);
         else if (what === "smart") openSmart();
-        else if (what === "quick") { var qv = quickVisible(), qn = qv.indexOf(arg); if (qn >= 0) { qi = qn; quickAction(); } else if (arg === "soundscape") cycleSoundscape(); else if (QUICK_ALL.indexOf(arg) >= 0 && quickCan(arg)) quickAction(arg); }
+        else if (what === "quick") { var qv = quickShown(), qn = qv.indexOf(arg); if (qn >= 0) { qi = qn; quickAction(); } else if (arg === "soundscape") cycleSoundscape(); else if (QUICK_ALL.indexOf(arg) >= 0 && quickCan(arg)) quickAction(arg); }
         else if (what === "person") { pickWho(arg); renderPeople(); }
         else if (what === "scene") { if (window.smartHome && window.smartHome.request && window.smartHome.available()) { var scn = (window.smartHome.scenes() || []).filter(function (x) { return x.entity === arg; })[0], snm = scn ? scn.name : arg; window.smartHome.request("scene", arg).then(function (r) { note(r && r.ok ? t("sh_started", { name: snm }) : t("sh_failed")); }); } }
         else if (what === "media") {
@@ -11768,7 +12986,7 @@
       var first = (Q.match(/[?&]scene=([a-z0-9]+)/) || [])[1];
       if (!first && SUN_SYNC) first = sunTargetScene();
       showScene(Math.max(0, SCENES.map(function (s) { return s.own ? "own" : s.id; }).indexOf(first)));
-      if (SCENES.length > 1) setInterval(nextScene, SCENE_MS);
+      sceneTicker();
       // the clock font must be in before the glass is measured
       if (document.fonts) document.fonts.load("300 10px Antonio").then(function () { glassShown = ""; clock(); mood(true); });
     }
@@ -11793,10 +13011,22 @@
       setInterval(refreshCards, window.CustomCards.EVERY_MIN * 60000);
     }
     var cached = load();
-    if (cached) { data.showsBy = cached.showsBy || data.showsBy; data.videosBy = cached.videosBy || data.videosBy; data.screens = cached.screens || []; data.order = cached.order || null; }
+    if (cached) {
+      // the saved row only when it is this person's (a copy saved before 1.5 held everyone's lists: only the
+      // person watching keeps theirs, the rest leave just a yes or no)
+      var cs = cached.showsBy || {}, cv = cached.videosBy || {};
+      if (!cached.who || cached.who === who) {
+        if (who && Array.isArray(cs[who])) data.showsBy[who] = cs[who];
+        if (who && Array.isArray(cv[who])) data.videosBy[who] = cv[who];
+      }
+      Object.keys(cs).forEach(function (k) { if (Array.isArray(cs[k])) KW_HAS[k] = cs[k].length > 0; });
+      if (cached.has && typeof cached.has === "object") Object.keys(cached.has).forEach(function (k) { KW_HAS[k] = cached.has[k] === true; });
+      data.screens = cached.screens || []; data.order = cached.order || null;
+    }
     setPeople(PEOPLE);   // the cache may predate someone new
+    orderForWho();   // the on-TV app: this person's own dock, as this TV last saw it
     if (OFFLINE) {   // no bridge: an order made with this TV's remote wins
-      var lo = kept("tvhome.order.tv");
+      var lo = keptOrder();
       if (lo && lo.packages) data.order = { saved: true, line: lo.line, packages: lo.packages };
     }
     if (TV) data.apps = sortApps(nativeApps() || []);
@@ -11824,13 +13054,15 @@
     // The bridge's choice wins (a phone that just turned the TV on set it); this TV's own memory is
     // only handed over when the bridge has nobody yet.
     var hello = OFFLINE ? Promise.resolve() : api("GET", "/api/who").then(function (j) {
+      srvGen(j);
       var w = j && j.who;
       if (w && PEOPLE.some(function (p) { return p.id === w; })) {
         bridgeWho = w;
-        if (w !== who) { who = w; try { localStorage.setItem("tvhome.who", who); } catch (e) {} }
+        // someone else than this TV remembered: the saved row was not theirs, and the refresh below asks for theirs
+        if (w !== who) { who = w; try { localStorage.setItem("tvhome.who", who); } catch (e) {} whoChanged(false); if (cached || TV) render(); }
         return;
       }
-      return api("POST", "/api/who", { who: who });
+      return api("POST", "/api/who", { who: who }).then(srvGen);
     }).catch(function () {});
     hello.then(refresh).then(function () { mark("home-painted-live"); updTell(); updAsk(); homeAsk(); });
     resetIdlePhoto();

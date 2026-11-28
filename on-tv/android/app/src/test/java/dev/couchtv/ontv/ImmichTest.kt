@@ -61,6 +61,41 @@ class ImmichTest {
         assertFalse(Immich.validId("$a/thumbnail"))
     }
 
+    @Test fun metaLeavesOutWhatIsMissing() {
+        val m = Immich.metaOf(JSONObject().put("id", a).put("exifInfo", JSONObject()
+            .put("city", "Aarhus").put("state", JSONObject.NULL).put("country", " ").put("dateTimeOriginal", "2024-07-01T12:00:00.000Z")
+            .put("timeZone", "Europe/Copenhagen").put("make", "Canon").put("model", "EOS R6").put("lensModel", "RF 35mm")
+            .put("exifImageWidth", 6000).put("exifImageHeight", 4000).put("orientation", "1")
+            .put("latitude", 56.15).put("longitude", 10.2)), "Summer")
+        assertEquals(setOf("city", "date", "tz", "w", "h", "orientation", "make", "model", "lens", "album"), m.keys().asSequence().toSet())
+        assertEquals(6000, m.getInt("w"))
+        assertEquals("RF 35mm", m.getString("lens"))
+        assertEquals(0, Immich.metaOf(JSONObject().put("id", a), null).length())
+        // no EXIF size: the asset's own, and the file's date
+        val n = Immich.metaOf(JSONObject().put("id", a).put("width", 1080).put("height", 1920).put("fileCreatedAt", "2020-01-01T00:00:00Z"), "")
+        assertEquals(1920, n.getInt("h"))
+        assertEquals("2020-01-01T00:00:00Z", n.getString("date"))
+        assertFalse(n.has("album"))
+    }
+
+    @Test fun searchAsksForExifWhereImmichHasIt() {
+        assertTrue(Immich.searchBody(a, 1, null).getBoolean("withExif"))
+        assertTrue(Immich.searchBody(a, 2, "2.0.0").getBoolean("withExif"))
+        assertFalse(Immich.searchBody(a, 1, "1.90.0").has("withExif"))
+        assertEquals(2, Immich.searchBody(a, 2, "1.132.0").getInt("page"))
+        assertEquals(a, Immich.searchBody(a, 1, null).getJSONArray("albumIds").getString(0))
+        assertNull(Immich.versionOf("garbage"))
+    }
+
+    @Test fun hiddenAndLockedAssetsAreLeftOut() {
+        val page = JSONObject().put("assets", JSONObject().put("items", JSONArray()
+            .put(JSONObject().put("id", a).put("type", "IMAGE").put("visibility", "timeline"))
+            .put(JSONObject().put("id", b).put("type", "IMAGE").put("visibility", "locked"))
+            .put(JSONObject().put("id", c).put("type", "IMAGE").put("visibility", "hidden"))))
+        assertEquals(listOf(a), Immich.searchPage(page).first)
+        assertEquals(setOf(a), Immich.searchMeta(page, "x").keys)
+    }
+
     @Test fun phonePageOnlyByAddress() {
         assertTrue(Immich.Phone.hostOk("203.0.113.5:5400"))
         assertTrue(Immich.Phone.hostOk("tv" + ".local:5400"))

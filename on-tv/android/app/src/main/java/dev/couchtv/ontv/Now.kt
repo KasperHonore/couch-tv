@@ -14,12 +14,28 @@ import java.util.concurrent.TimeUnit
  * to everyone listening (server-sent events and WebSockets).
  */
 object Now {
-    @Volatile private var whoNow: String? = null
-    @Volatile private var whoRead = false
-    /** Who is on the couch at this TV, saved so a restart keeps it. */
+    /** Who is on the couch at this TV and the switch's generation (Session.kt), saved so a restart keeps both. */
+    private val session = Session({ Store.who() to (Store.str("who_gen")?.toLongOrNull() ?: 0L) },
+        { w, g -> Store.saveWho(w); Store.putStr("who_gen", g.toString()) })
+    /** Who is on the couch at this TV. Setting it is a switch ([switchWho]). */
     var who: String?
-        get() { if (!whoRead) { whoNow = Store.who(); whoRead = true }; return whoNow }
-        set(v) { whoNow = v; whoRead = true; Store.saveWho(v) }
+        get() = session.get().who
+        set(v) { switchWho(v) }
+    /** Goes up on every switch: answers made for a person carry it (contract C1). */
+    val gen: Long get() = session.get().gen
+    fun session(): Session.Now = session.get()
+
+    /**
+     * A new person on the couch (POST /api/who): the generation goes up, and app-order.json now holds that
+     * person's own dock (Household.kt), so the TV's app list and the phone's Arrange apps follow them.
+     */
+    fun switchWho(next: String?): Session.Now {
+        val n = session.switchTo(next)
+        runCatching { Store.household.switched(n.who) }.onFailure { android.util.Log.w("couchtv", "dock for ${n.who}: ${it.message}") }
+        // their Plex list is read again now (Plex.kt), in the background
+        runCatching { Plex.switched(n.who) }
+        return n
+    }
     @Volatile var playedItem: JSONObject? = null          // the last thing /api/play started
     @Volatile var sleepEnds: Long? = null
     @Volatile var idleEnds: Long? = null
@@ -61,6 +77,7 @@ object Now {
             .put("idle", idleEnds?.let { JSONObject().put("ends", iso(it)).put("reason", "paused") } ?: JSONObject.NULL)
             .put("waking", false)
             .put("who", who ?: JSONObject.NULL)
+            .put("gen", gen)
             .put("picture", JSONObject.NULL)
             .put("mode", "on-tv")
             .put("adb", Adb.connected)
@@ -304,8 +321,11 @@ object Now {
      *  Where the app's own ADB never connects (current Fire OS), Android's Watch Next rows join in
      *  (WatchNext.cards, #122): the same for everyone at the TV, and the newer of the two wins for a
      *  show both name (KeepMerge). */
-    fun continueItems(whoFilter: String?): JSONArray {
+    fun continueItems(whoFilter: String?, provider: List<JSONObject>? = null): JSONArray {
         val who = whoFilter?.takeIf { it.isNotEmpty() } ?: this.who
+        // a provider's own list for this person (Plex, contract C2) goes first: given, or from keepProvider
+        val first = (provider ?: who?.let { w -> runCatching { keepProvider?.invoke(w) }.getOrNull() } ?: emptyList())
+            .map { KeepMerge.Card(Finder.norm(it.optString("title")), it.optJSONObject("app")?.optString("package") ?: KeepMerge.PLEX_PKG, 0L, false, it) }
         val history = ArrayList<KeepMerge.Card<JSONObject>>()
         if (who != null) {
             val h = Store.history()
@@ -331,9 +351,12 @@ object Now {
         // the rows are the whole TV's, so never on a kids profile (Kids mode)
         val wn = if (who != null && Kids.isKid(who)) emptyList() else WatchNext.cards(Store.skipWatchNext(), Store.watchNextPerApp())
         val out = JSONArray()
-        KeepMerge.merge(history, wn, KEEP_MAX).forEach { out.put(it.item) }
+        KeepMerge.withProvider(first, KeepMerge.merge(history, wn, if (first.isEmpty()) KEEP_MAX else Int.MAX_VALUE), KeepMerge.PLEX_PKG, KEEP_MAX).forEach { out.put(it.item) }
         return out
     }
+
+    /** Where a provider's Keep watching for one person comes from (Plex.kt plugs in here); null: none. */
+    @Volatile var keepProvider: ((String) -> List<JSONObject>)? = { w -> Plex.items(w) }
 
     private fun parseIso(s: String?): Long? {
         if (s.isNullOrEmpty()) return null
