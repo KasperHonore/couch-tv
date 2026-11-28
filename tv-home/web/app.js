@@ -1948,17 +1948,24 @@
   function rdWallScene() {
     var W = window.CouchWall;
     if (W && typeof W.current === "function") {
-      try { var c = W.current(); if (c && typeof c === "object" && (c.pair || c.imId)) return c; } catch (e) {}
+      // its shape: { pair: true|false, left, right (Immich's meta for each photo), ids, immich, scene }
+      try {
+        var c = W.current();
+        if (c && typeof c === "object" && c.ids && c.ids.length) {
+          return c.pair && c.ids.length === 2 ? { immich: true, pair: c.ids, metas: [c.left || null, c.right || null] } : { immich: !!c.immich, meta: c.left || null };
+        }
+      } catch (e) {}
     }
     return SCENES[scene];
   }
   function rdCaptionParts(s) {
     if (!s || !s.immich) return {};
     if (s.pair) {
-      var a = photoLine(IM_META[s.pair[0]] || null), b = photoLine(IM_META[s.pair[1]] || null);
+      var ms = s.metas || [IM_META[s.pair[0]] || null, IM_META[s.pair[1]] || null];
+      var a = photoLine(ms[0]), b = photoLine(ms[1]);
       return a && a === b ? { c: a } : { l: a, r: b };
     }
-    return { l: photoLine(photoMetaOf(s)) };
+    return { l: photoLine("meta" in s ? s.meta : photoMetaOf(s)) };
   }
   var rdCapTimer = 0, rdCapHooked = false;
   function rdCaptions(el, s) {

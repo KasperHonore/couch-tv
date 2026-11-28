@@ -3166,7 +3166,6 @@ html.redesign {
   --rdt-top: var(--safe-y);                        /* the top row's distance from the top of the screen */
   --rdt-ctl-gap: 1rem;                             /* between the controls at the top right */
   --rdt-focus-glass: rgba(255, 255, 255, 0.26);    /* a focused control: the same glass, lit */
-  --rdt-shade: rgba(0, 0, 0, 0.26);                /* the soft shade behind the clock, darkest at the corner */
 }
 /* the header on the layout grid's margins; the people and the controls both at the right */
 html.redesign .top {
@@ -3187,16 +3186,7 @@ html.redesign .rd-clock {
   color: var(--rd-text); text-shadow: var(--rd-shadow-text); text-align: left; pointer-events: none;
 }
 html.redesign[dir="rtl"] .rd-clock { left: auto; right: 0; text-align: right; }
-/* a soft shade only behind the clock, from the corner of the screen: the rest of the photo stays as it is */
-html.redesign .rd-clock::before {
-  content: ""; position: absolute; z-index: -1; pointer-events: none;
-  left: calc(-1 * var(--rd-margin)); top: calc(-1 * var(--rdt-top)); width: 48rem; height: 24rem;
-  background: radial-gradient(ellipse 100% 100% at 0 0, var(--rdt-shade), rgba(0, 0, 0, 0) 72%);
-}
-html.redesign[dir="rtl"] .rd-clock::before {
-  left: auto; right: calc(-1 * var(--rd-margin));
-  background: radial-gradient(ellipse 100% 100% at 100% 0, var(--rdt-shade), rgba(0, 0, 0, 0) 72%);
-}
+/* the shade behind the clock is the readability layer's top-left corner (.rd-scrim::before, wallpaper section) */
 html.redesign .rd-time {
   /* line-height 1 leaves a little room over the digits: pulled up so their tops meet the controls' tops */
   margin-top: -0.75rem;
@@ -3292,14 +3282,10 @@ html.redesign {
   --rd-fade: 400ms ease;
 }
 
-/* layer 2, its lower part: a soft dark gradient behind the row, the dock and the captions only; the middle of
-   the photo stays clear. The wallpaper itself is never touched. */
-html.redesign .rd-scrim::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 52vh; pointer-events: none;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.32) 32%, rgba(0, 0, 0, 0.12) 62%, rgba(0, 0, 0, 0) 100%);
-  transition: opacity var(--rd-fade);
-}
-html.redesign.idle-photo .rd-scrim::after { opacity: 0.45; }   /* idle: only what the captions need */
+/* layer 2, its lower part: the wallpaper section's .rd-scrim already draws the soft dark gradient behind the row,
+   the dock and the captions (its ::before and ::after are the top corners). Idle: lighter, only what the clock
+   and the captions need. The wallpaper itself is never touched. */
+html.redesign.idle-photo .rd-scrim { opacity: calc(var(--rd-scrim-k, 0.85) * 0.55); }
 
 /* ---- Continue watching: on the margin, above the dock, the row grows upwards ---- */
 html.redesign.theme-night:not(.spotify-row) .home .shelf {
@@ -3453,5 +3439,5 @@ html.redesign.idle-photo.theme-night .home .shelf, html.redesign.idle-photo.them
   transition: opacity var(--rd-fade), visibility 0s linear 400ms;
 }
 @media (prefers-reduced-motion: reduce) {
-  html.redesign .ncard.rd-card, html.redesign .home .app, html.redesign .photo-meta, html.redesign .rd-scrim::after { transition: none; }
+  html.redesign .ncard.rd-card, html.redesign .home .app, html.redesign .photo-meta { transition: none; }
 }
