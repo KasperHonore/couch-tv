@@ -3155,3 +3155,121 @@ html.redesign .rd-scrim::after {
 html.redesign[dir="rtl"] .rd-scrim::before { left: auto; right: 0; background: radial-gradient(ellipse 100% 100% at 100% 0%, rgba(0, 0, 0, 0.36) 0%, rgba(0, 0, 0, 0.16) 45%, rgba(0, 0, 0, 0) 78%); }
 html.redesign[dir="rtl"] .rd-scrim::after { right: auto; left: 0; background: radial-gradient(ellipse 100% 100% at 0% 0%, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0.1) 50%, rgba(0, 0, 0, 0) 80%); }
 @media (prefers-reduced-motion: reduce) { html.redesign .rd-scrim { transition: none; } }
+
+/* ==== redesign: top ==== */
+/* The top of the new layout (layers 3 and 7): the clock, the date and the weather at the top left (#rd-clock,
+   app.js rdClock), and at the top right one row of equal round glass controls: the people switch, then the
+   quick buttons (Photo information and Settings). The old centred date line and the greeting are not used
+   here; the clock is an overlay of its own and never moves the photo. */
+html:not(.redesign) .rd-clock { display: none; }
+html.redesign {
+  --rdt-top: var(--safe-y);                        /* the top row's distance from the top of the screen */
+  --rdt-ctl-gap: 1rem;                             /* between the controls at the top right */
+  --rdt-focus-glass: rgba(255, 255, 255, 0.26);    /* a focused control: the same glass, lit */
+  --rdt-shade: rgba(0, 0, 0, 0.26);                /* the soft shade behind the clock, darkest at the corner */
+}
+/* the header on the layout grid's margins; the people and the controls both at the right */
+html.redesign .top {
+  top: var(--rdt-top); left: var(--rd-margin); right: var(--rd-margin);
+  justify-content: flex-end; align-items: flex-start; gap: var(--rdt-ctl-gap);
+  text-shadow: none;
+}
+html.redesign.no-flex-gap .top-left { margin-right: var(--rdt-ctl-gap); }
+html.redesign[dir="rtl"].no-flex-gap .top-left { margin-right: 0; margin-left: var(--rdt-ctl-gap); }
+html.redesign .top-left { gap: 0; }
+/* the old date line (and the time the Night look already hid) give way to the clock at the top left; app.js
+   still writes them for the other looks. The greeting sat under the scene clock: not in this layout. */
+html.redesign #date, html.redesign #time, html.redesign #place, html.redesign #mood { display: none; }
+
+/* ---- the clock, the date and the weather ---- */
+html.redesign .rd-clock {
+  position: absolute; left: 0; top: 0; max-width: 44rem;
+  color: var(--rd-text); text-shadow: var(--rd-shadow-text); text-align: left; pointer-events: none;
+}
+html.redesign[dir="rtl"] .rd-clock { left: auto; right: 0; text-align: right; }
+/* a soft shade only behind the clock, from the corner of the screen: the rest of the photo stays as it is */
+html.redesign .rd-clock::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  left: calc(-1 * var(--rd-margin)); top: calc(-1 * var(--rdt-top)); width: 48rem; height: 24rem;
+  background: radial-gradient(ellipse 100% 100% at 0 0, var(--rdt-shade), rgba(0, 0, 0, 0) 72%);
+}
+html.redesign[dir="rtl"] .rd-clock::before {
+  left: auto; right: calc(-1 * var(--rd-margin));
+  background: radial-gradient(ellipse 100% 100% at 100% 0, var(--rdt-shade), rgba(0, 0, 0, 0) 72%);
+}
+html.redesign .rd-time {
+  /* line-height 1 leaves a little room over the digits: pulled up so their tops meet the controls' tops */
+  margin-top: -0.75rem;
+  font-size: 5.25rem; line-height: 1; font-weight: 250; letter-spacing: -0.02em; white-space: nowrap;
+  font-variant-numeric: tabular-nums; -webkit-font-feature-settings: "tnum"; font-feature-settings: "tnum";
+}
+html.redesign .rd-time small { font-size: 0.34em; font-weight: 400; letter-spacing: 0; margin-left: 0.375rem; color: var(--rd-text-2); }
+html.redesign[dir="rtl"] .rd-time small { margin-left: 0; margin-right: 0.375rem; }
+html.redesign .rd-time .clock-seconds { font-size: 0.42em; color: var(--rd-text-2); }
+html.redesign .rd-date {
+  margin-top: 0.75rem; font-size: 1.75rem; line-height: 2.125rem; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html.redesign .rd-wx {
+  margin-top: 0.25rem; font-size: 1.4375rem; line-height: 1.875rem; font-weight: 400; color: var(--rd-text-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html.redesign .rd-wx:empty { display: none; }
+html.redesign .rd-wx svg {
+  width: 1.5rem; height: 1.5rem; vertical-align: -0.3rem; margin-right: 0.5rem;
+  fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+html.redesign[dir="rtl"] .rd-wx svg { margin-right: 0; margin-left: 0.5rem; }
+html.redesign .rd-wx .rd-temp { color: var(--rd-text); font-weight: 500; }
+html.redesign .rd-wx .wx-town { max-width: 16em; }
+/* Home settings, Look, Show the clock off: the date and the weather move up into its place */
+html.redesign.no-clock .rd-time { display: none; }
+
+/* ---- the controls at the top right: equal round glass buttons, quiet until the remote is on them ---- */
+html.redesign #quick { margin-top: 0; }
+html.redesign #qbtns { gap: var(--rdt-ctl-gap); }
+html.redesign #qbtns .qbtn {
+  box-sizing: border-box; min-width: var(--rd-ctl); height: var(--rd-ctl); padding: 0; gap: 0.5rem;
+  justify-content: center; border-radius: calc(var(--rd-ctl) / 2);
+  color: var(--rd-text-2); background: var(--rd-glass);
+  box-shadow: inset 0 0 0 0.0625rem var(--rd-glass-border);
+  -webkit-backdrop-filter: var(--rd-filter); backdrop-filter: var(--rd-filter);
+  transition: transform var(--rd-ease), box-shadow var(--rd-ease), background-color var(--rd-ease), color var(--rd-ease);
+}
+html.redesign #qbtns .qbtn svg { width: 1.625rem; height: 1.625rem; stroke-width: 1.7; }
+html.redesign #qbtns .qbtn span { display: none; }
+/* a button that says something (a picture mode, a running timer) stays a pill of the same height */
+html.redesign #qbtns .qbtn.set, html.redesign #qbtns #q-picture, html.redesign #qbtns #q-screensaver { padding: 0 1.25rem 0 1rem; }
+html.redesign #qbtns .qbtn.set span, html.redesign #qbtns #q-picture span, html.redesign #qbtns #q-screensaver span {
+  display: inline; font-size: 1.3125rem; line-height: 1; font-weight: 600;
+}
+html.redesign #qbtns .qbtn.off { color: rgba(255, 255, 255, 0.45); }
+html.redesign #qbtns .qbtn.focus {
+  color: var(--rd-text); background: var(--rdt-focus-glass);
+  transform: scale(var(--rd-focus-scale)); box-shadow: var(--rd-focus-ring), var(--rd-elev);
+}
+html.redesign #qbtns .qbtn .dot { top: 0; right: 0; width: 0.75rem; height: 0.75rem; }
+
+/* ---- the people switch, at the top right before the controls: the same height and glass ---- */
+html.redesign #people {
+  box-sizing: border-box; height: var(--rd-ctl); padding: 0.375rem; gap: 0.25rem; border-radius: calc(var(--rd-ctl) / 2);
+  background: var(--rd-glass); box-shadow: inset 0 0 0 0.0625rem var(--rd-glass-border);
+  -webkit-backdrop-filter: var(--rd-filter); backdrop-filter: var(--rd-filter);
+}
+html.redesign #people .person {
+  font-size: 1.375rem; line-height: calc(var(--rd-ctl) - 0.75rem); padding: 0 1.125rem;
+  border-radius: calc((var(--rd-ctl) - 0.75rem) / 2); color: var(--rd-text-2);
+  transition: transform var(--rd-ease), box-shadow var(--rd-ease), background-color var(--rd-ease), color var(--rd-ease);
+}
+html.redesign #people .person.on { background: rgba(255, 255, 255, 0.92); color: #111; }
+html.redesign #people .person.focus { transform: scale(var(--rd-focus-scale)); box-shadow: var(--rd-focus-ring), var(--rd-elev); }
+html.redesign #people .person.focus:not(.on) { background: var(--rdt-focus-glass); color: var(--rd-text); }
+/* three or more: the round head icon, as big as a control */
+html.redesign #people.head { padding: 0.25rem; gap: 0; border-radius: 50%; transition: transform var(--rd-ease), box-shadow var(--rd-ease); }
+html.redesign #people.head .avatar { width: calc(var(--rd-ctl) - 0.5rem); height: calc(var(--rd-ctl) - 0.5rem); font-size: 1.375rem; }
+html.redesign #people.head.focus { transform: scale(var(--rd-focus-scale)); box-shadow: var(--rd-focus-ring), var(--rd-elev); }
+/* its list opens under it, kept on the screen by its right edge */
+html.redesign #people-pop { left: auto; right: 0; top: calc(100% + 0.75rem); }
+html.redesign[dir="rtl"] #people-pop { left: 0; right: auto; }
+/* a slow TV: no lift under the focused control */
+html.redesign.lighter #qbtns .qbtn.focus, html.redesign.lighter #people .person.focus, html.redesign.lighter #people.head.focus { box-shadow: var(--rd-focus-ring); }
