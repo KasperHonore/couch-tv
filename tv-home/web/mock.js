@@ -50,6 +50,7 @@
 //                       from http://tvos.invalid/immich/<id>, which only the on-TV app answers: here they do not
 //                       come, so the home falls back to the built-in scenes (the tests answer them themselves)
 //   immich=pairs        the same with seven photos, five of them narrow (two photos side by side)
+//   pairsame=1          with immich=pairs: the narrow photos were all taken at the same place on the same day
 //   immichguest=1       with ontv=1: opened for a guest, so config.js has no album while the app has one
 //   down                the bridge is not answering      offline=1   the saved copy, no bridge at all
 //   reset=1             forget everything this preview saved (orders, people, the look, Home settings)
@@ -232,6 +233,14 @@
       "aaaaaaaa-0000-4000-8000-000000000005": { city: "Oslo", country: "Norway", w: 1080, h: 1350 },
       "bbbbbbbb-0000-4000-8000-000000000006": { city: "Berlin", country: "Germany", w: 4000, h: 2250, orientation: "1" }
     };
+    // ?pairsame=1: the narrow photos were all taken at the same place on the same day (one caption for a pair)
+    if (arg("pairsame")) {
+      var p1 = IMG.meta["aaaaaaaa-0000-4000-8000-000000000001"];
+      ["2", "3", "4", "5"].forEach(function (k) {
+        var m = IMG.meta["aaaaaaaa-0000-4000-8000-00000000000" + k];
+        m.city = p1.city; m.country = p1.country; m.date = "2023-07-14T09:10:00.000Z"; m.tz = p1.tz;
+      });
+    }
   }
   IMG.sig = function () { var v = IMG.photos.filter(function (id) { return IMG.hidden.indexOf(id) < 0; }); return "sig-" + v.length + "-" + IMG.hidden.join(""); };
   if (arg("immich") && arg("ontv")) cfg.immich = { album: "Summer", photos: IMG.photos.slice(), sig: IMG.sig(), meta: IMG.meta };

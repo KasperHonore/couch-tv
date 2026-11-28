@@ -3110,3 +3110,185 @@ html.redesign.lighter, html.redesign.old-engine {
    redesign stream draws them */
 .rd-scrim { display: none; }
 html.redesign .rd-scrim { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 0; pointer-events: none; }
+
+/* ==== redesign: bottom ==== */
+/* The new layout's lower half (html.redesign): the readability gradient under it, Continue watching, the dock,
+   the photo captions under the dock, Photo information's card, and the idle fade. The row and the dock share
+   one left edge, the margin (--rd-margin); the dock is as wide as its tiles and grows to the right. From the
+   bottom up: the caption strip (--rd-cap-zone), the dock, the section gap, the row. Every size is a token.
+   The Spotify row layout (html.spotify-row) keeps its own places, as before. */
+html.redesign {
+  --rd-cap-zone: calc(3 * var(--rd-caption));                     /* the strip under the dock for the captions */
+  --rd-cap-line: calc(var(--rd-caption) * 4 / 3);
+  --rd-dock-h: calc(var(--rd-icon) + 2 * var(--rd-dock-pad));
+  --rd-dock-bottom: var(--rd-cap-zone);
+  --rd-shelf-bottom: calc(var(--rd-dock-bottom) + var(--rd-dock-h) + var(--rd-gap));
+  --rd-card-w: 26rem;                                              /* four cards fit beside each other at any size */
+  --rd-thumb-w: 9.5rem;
+  --rd-card-pad: 0.75rem;
+  --rd-fade: 400ms ease;
+}
+
+/* layer 2, its lower part: a soft dark gradient behind the row, the dock and the captions only; the middle of
+   the photo stays clear. The wallpaper itself is never touched. */
+html.redesign .rd-scrim::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 52vh; pointer-events: none;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.32) 32%, rgba(0, 0, 0, 0.12) 62%, rgba(0, 0, 0, 0) 100%);
+  transition: opacity var(--rd-fade);
+}
+html.redesign.idle-photo .rd-scrim::after { opacity: 0.45; }   /* idle: only what the captions need */
+
+/* ---- Continue watching: on the margin, above the dock, the row grows upwards ---- */
+html.redesign.theme-night:not(.spotify-row) .home .shelf {
+  top: auto; bottom: var(--rd-shelf-bottom); left: var(--rd-margin); right: var(--rd-margin);
+  margin-top: 0; transform: none; width: auto; max-width: none; padding: 0;
+}
+html.redesign.theme-night:not(.spotify-row) .shelf-head { height: auto; margin-bottom: 1rem; padding-right: 0; justify-content: flex-start; }
+html.redesign.theme-night:not(.spotify-row) .shelf-head h2 {
+  font-size: var(--rd-caption); line-height: var(--rd-cap-line); font-weight: 600; letter-spacing: 0;
+  color: var(--rd-text); text-shadow: var(--rd-shadow-text);
+}
+html.redesign.theme-night:not(.spotify-row) .shelf-row,
+html.redesign.theme-night:not(.spotify-row) .shelf-track { gap: var(--rd-icon-gap); }
+/* room for a focused card's scale and soft shadow inside the strip that clips the row */
+html.redesign.theme-night:not(.spotify-row) .shelf-clip { padding: 2rem; margin: -2rem; }
+html.redesign.theme-night:not(.spotify-row) .shelf-none { font-size: var(--rd-caption); line-height: var(--rd-cap-line); color: var(--rd-text-2); text-shadow: var(--rd-shadow-text); }
+html.redesign.theme-night:not(.spotify-row) .home .np { border-radius: var(--rd-card-radius); }
+/* Continue watching as posters (home.keep_watching_style "poster"): the focused poster's title shows under it,
+   so the row keeps room for that line above the dock */
+html.redesign.kw-poster.theme-night:not(.spotify-row) .home .shelf { bottom: calc(var(--rd-shelf-bottom) + 2.5rem); }
+html.redesign.kw-poster.theme-night:not(.spotify-row) .shelf-clip { padding-bottom: 3.5rem; margin-bottom: -3.5rem; }
+html.redesign.kw-poster.theme-night:not(.spotify-row) .shelf .show .face { border-radius: var(--rd-card-radius); }
+html.redesign.kw-poster.theme-night:not(.spotify-row) .shelf .show.focus .face { box-shadow: var(--rd-focus-ring), var(--rd-elev); }
+
+/* a card: artwork with the app's mark in its corner, then the title, the episode, the time left and the bar */
+html.redesign.theme-night:not(.spotify-row) .ncard.rd-card {
+  box-sizing: border-box; width: var(--rd-card-w); gap: 1rem; padding: var(--rd-card-pad); align-items: center;
+  border-radius: var(--rd-card-radius); background: var(--rd-glass-strong);
+  -webkit-backdrop-filter: var(--rd-filter); backdrop-filter: var(--rd-filter);
+  box-shadow: inset 0 0 0 1px var(--rd-glass-border), 0 0.5rem 1.5rem rgba(0, 0, 0, 0.18);
+  transition: transform var(--rd-ease), box-shadow var(--rd-ease);
+}
+html.redesign.theme-night:not(.spotify-row) .ncard.rd-card.focus {
+  transform: scale(var(--rd-focus-scale)); box-shadow: var(--rd-focus-ring), var(--rd-elev);
+}
+html.redesign .rd-card .rd-art {
+  position: relative; flex: none; width: var(--rd-thumb-w); height: calc(var(--rd-thumb-w) * 9 / 16);
+  border-radius: calc(var(--rd-card-radius) - var(--rd-card-pad)); overflow: hidden; background: rgba(255, 255, 255, 0.08);
+}
+html.redesign .rd-card .rd-art .thumb { display: block; width: 100%; height: 100%; border-radius: 0; object-fit: cover; }
+html.redesign .rd-card .rd-mark {
+  position: absolute; left: 0.375rem; bottom: 0.375rem; display: flex; align-items: center; gap: 0.3125rem;
+  max-width: calc(100% - 0.75rem); min-height: 0; overflow: hidden; padding: 0.1875rem 0.4375rem; border-radius: 0.5rem;
+  background: rgba(0, 0, 0, 0.5); color: var(--rd-text-2);
+  font-size: 0.75rem; line-height: 1.125rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
+}
+html.redesign .rd-card .rd-mark img { flex: none; width: 1rem; height: 1rem; border-radius: 0.25rem; object-fit: cover; }
+html.redesign .rd-card .rd-mark .alogo { flex: none; display: block; margin: 0; color: var(--rd-text); opacity: 0.85; }
+html.redesign .rd-card .rd-mark em { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+html.redesign .rd-card .t { min-width: 0; flex: 1; }
+html.redesign .rd-card .t > b {
+  display: block; margin: 0; font-size: 1.375rem; line-height: 1.75rem; font-weight: 600; color: var(--rd-text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html.redesign .rd-card .t > i {
+  display: block; font-style: normal; font-size: 1.0625rem; line-height: 1.4375rem; color: var(--rd-text-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html.redesign .rd-card .nbar { height: 0.25rem; margin-top: 0.5rem; border-radius: 0.125rem; background: rgba(255, 255, 255, 0.22); }
+html.redesign .rd-card .nbar i { display: block; height: 100%; border-radius: inherit; background: var(--rd-text); }
+html.redesign .rd-card .thumb.none { display: block; width: 100%; height: 100%; }
+
+/* ---- the dock: floating glass, its left edge on the margin, as wide as its tiles ---- */
+html.redesign.theme-night:not(.spotify-row) .home .apps {
+  top: auto; bottom: var(--rd-dock-bottom); left: var(--rd-margin); right: auto; transform: none;
+  max-width: calc(100vw - 2 * var(--rd-margin));
+  transition: opacity var(--rd-fade), transform 240ms var(--ease);
+}
+html.redesign.theme-night:not(.spotify-row) .home .grid {
+  box-sizing: border-box; max-width: 100%; padding: var(--rd-dock-pad); border-radius: var(--rd-dock-radius);
+  column-gap: var(--rd-icon-gap); grid-column-gap: var(--rd-icon-gap); grid-auto-rows: var(--rd-icon);
+  background: var(--rd-glass); -webkit-backdrop-filter: var(--rd-filter); backdrop-filter: var(--rd-filter);
+  box-shadow: inset 0 0 0 1px var(--rd-glass-border), var(--rd-elev);
+}
+html.redesign.theme-night:not(.spotify-row).dock-banners .home .grid { grid-auto-rows: 7rem; }   /* banners keep their rows (slideDock) */
+html.redesign.theme-night:not(.spotify-row):not(.dock-banners) .home .app { width: var(--rd-icon); height: var(--rd-icon); }
+html.redesign.theme-night:not(.spotify-row):not(.dock-mac) .home .app {
+  transform: translateX(var(--rd-dock-x, 0px)); transition: transform var(--rd-ease);
+}
+html.redesign.theme-night:not(.spotify-row):not(.dock-mac) .home .app.focus {
+  transform: translateX(var(--rd-dock-x, 0px)) scale(var(--rd-focus-scale));
+}
+html.redesign.theme-night:not(.spotify-row):not(.dock-mac) .home .app .face { transition: box-shadow var(--rd-ease); }
+html.redesign.theme-night:not(.spotify-row):not(.dock-mac) .home .app.focus .face { box-shadow: var(--rd-focus-ring), var(--rd-elev); }
+html.redesign.theme-night:not(.spotify-row):not(.dock-mac) .home .app .label {
+  top: calc(100% + 0.5rem); font-size: 1.125rem; line-height: 1.5rem; text-shadow: var(--rd-shadow-text);
+}
+/* a dock wider than the content area: its tiles slide inside it (rdDockScroll in app.js), the name just under the icon */
+html.redesign.theme-night:not(.spotify-row) .home .grid.rd-scroll { overflow: hidden; }
+@supports (overflow-x: clip) {
+  /* clipped at the sides only: the focused app's name under the dock still shows */
+  html.redesign.theme-night:not(.spotify-row) .home .grid.rd-scroll { overflow: visible; overflow-x: clip; }
+}
+@supports not (overflow-x: clip) {
+  html.redesign.theme-night:not(.spotify-row):not(.dock-mac) .home .grid.rd-scroll .app .label { top: 100%; font-size: 0.875rem; line-height: 1rem; }
+}
+/* the hint over the dock sits on the same left edge */
+html.redesign.theme-night:not(.spotify-row) .home .hint.on { left: 0; transform: none; bottom: calc(100% + var(--rd-gap)); }
+/* an old engine: flex rows with margins for the gaps */
+html.redesign.old-engine.theme-night:not(.spotify-row) .home .app { margin: 0 var(--rd-icon-gap) 3rem 0; }
+html.redesign.old-engine.theme-night:not(.spotify-row) .home .app.end-col { margin-right: 0; }
+html.redesign.old-engine.theme-night:not(.spotify-row) .home .app.end-row { margin-bottom: 0; }
+/* right to left: the row and the dock start at the right margin */
+html.redesign[dir="rtl"].theme-night:not(.spotify-row) .home .apps { left: auto; right: var(--rd-margin); }
+/* frost.js: its once-drawn glass picture under the panel's own tint, as on the Night look */
+html.redesign.frost.theme-night:not(.spotify-row) .home .grid.fz,
+html.redesign.frost.theme-night:not(.spotify-row) .home .ncard.rd-card.fz {
+  -webkit-backdrop-filter: none; backdrop-filter: none; background-color: transparent;
+  background-image: linear-gradient(var(--ft), var(--ft)), var(--fz); background-size: 100% 100%; background-repeat: no-repeat;
+}
+/* Lighter home: the ring alone, no soft shadow to draw */
+html.redesign.lighter.theme-night:not(.spotify-row):not(.dock-mac) .home .app.focus .face,
+html.redesign.lighter.theme-night:not(.spotify-row) .home .ncard.rd-card.focus { box-shadow: var(--rd-focus-ring); }
+html.redesign.lighter.theme-night:not(.spotify-row) .home .grid { box-shadow: inset 0 0 0 1px var(--rd-glass-border); }
+
+/* ---- the photo captions (layer 4): under the dock, each under its own photo ---- */
+html.redesign .photo-meta {
+  left: var(--rd-margin); right: var(--rd-margin); bottom: calc((var(--rd-cap-zone) - var(--rd-cap-line)) / 2);
+  max-width: none; overflow: visible; white-space: nowrap;
+  font-size: var(--rd-caption); line-height: var(--rd-cap-line); font-weight: 500; color: var(--rd-caption-color);
+  text-shadow: var(--rd-shadow-text); transition: opacity 260ms ease;
+}
+html.redesign.theme-night .photo-meta.on { display: flex; align-items: baseline; }
+html.redesign .photo-meta.rd-swap { opacity: 0; }
+html.redesign .photo-meta .rd-cap { min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+html.redesign .photo-meta .rd-cap-l:only-child { max-width: 100%; }
+html.redesign .photo-meta .rd-cap-r { margin-left: auto; text-align: right; }
+html.redesign .photo-meta .rd-cap-c { max-width: 100%; margin: 0 auto; text-align: center; }
+html.redesign .photo-meta .rd-cap-sep { display: none; }
+html.redesign[dir="rtl"] .photo-meta .rd-cap-r { margin-left: 0; margin-right: auto; text-align: left; }
+
+/* ---- Photo information (layer 8): a frosted glass card with what Immich knows ---- */
+html.redesign .gear-pop.photo-info {
+  min-width: 32rem; max-width: 40rem; padding: 1rem; border-radius: calc(var(--rd-card-radius) + 0.5rem);
+  background: linear-gradient(var(--rd-glass-strong), var(--rd-glass-strong)), rgba(16, 16, 20, 0.32);
+  -webkit-backdrop-filter: var(--rd-filter); backdrop-filter: var(--rd-filter);
+  box-shadow: inset 0 0 0 1px var(--rd-glass-border), var(--rd-elev);
+}
+html.redesign .photo-info .ask-h b { font-size: 1.75rem; line-height: 2.25rem; font-weight: 620; }
+html.redesign .photo-info .ask-h small { color: var(--rd-text-2); }
+html.redesign .photo-info .pi-rows div { font-size: 1.1875rem; line-height: 1.75rem; }
+html.redesign .photo-info .pi-rows dt { color: var(--rd-text-2); }
+html.redesign .photo-info .pi-side + .pi-side { padding-top: 0.75rem; border-top: 1px solid var(--rd-glass-border); }
+html.redesign .photo-info .pi-side-h dd { font-weight: 600; }
+
+/* ---- idle (Home settings, Look, Hide rows when idle): the row, the dock and the buttons fade out and back;
+   the clock, the weather and the captions stay; the wallpaper is not touched ---- */
+html.redesign .top .quick, html.redesign .top-left, html.redesign .np { transition: opacity var(--rd-fade), visibility 0s; }
+html.redesign.idle-photo .top .quick, html.redesign.idle-photo .top-left, html.redesign.idle-photo .np,
+html.redesign.idle-photo.theme-night .home .shelf, html.redesign.idle-photo.theme-night:not(.spotify-row) .home .apps {
+  transition: opacity var(--rd-fade), visibility 0s linear 400ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.redesign .ncard.rd-card, html.redesign .home .app, html.redesign .photo-meta, html.redesign .rd-scrim::after { transition: none; }
+}

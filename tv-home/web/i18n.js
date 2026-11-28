@@ -17114,6 +17114,30 @@ np_note_offline: "Nécessite l'ordinateur à la maison ou l'appli sur la TV : sa
     plex_home_again_sub: "Via {name}s Plex Home"
   };
 
+  // ==== redesign: bottom ==== the new layout's words (app.js, redesignOn()). Its row is headed "Continue
+  // watching" (every other look keeps keep_watching); Photo information adds when the photo was taken and,
+  // when Immich names them, the people in it. A language with no heading of its own here uses its own
+  // keep_watching words, which already say "continue".
+  S.en.continue_watching = "Continue watching";
+  S.en.pi_taken = "Taken";
+  S.en.pi_people = "People";
+  S.da.pi_taken = "Taget";
+  S.da.pi_people = "Personer";
+  S.ro.pi_taken = "Făcută";
+  S.ro.pi_people = "Persoane";
+  S.ar.pi_taken = "التُقطت";
+  S.ar.pi_people = "الأشخاص";
+  S.pl.pi_taken = "Zrobione";
+  S.pl.pi_people = "Osoby";
+  S["zh-CN"].pi_taken = "拍摄时间";
+  S["zh-CN"].pi_people = "人物";
+  S.ko.pi_taken = "촬영 시간";
+  S.ko.pi_people = "인물";
+  LANGS.forEach(function (l) {
+    var b = S[l.id];
+    if (b && b.keep_watching && !b.continue_watching) b.continue_watching = b.keep_watching;
+  });
+
   var lang = "en";
   function find(id) { return LANGS.filter(function (l) { return l.id === id; })[0] || null; }
 
