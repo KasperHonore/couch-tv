@@ -130,6 +130,10 @@
   var ST = {}, WX_SHOW = true, WX_F = false, WX_EVERY = 30, HIDDEN_TV = [];
   var IDLE_PHOTO_STEPS = [0, 5, 10, 15, 30, 60];
   var IDLE_PHOTO_SECONDS = 0, idlePhotoTimer = null, idlePhotoActive = false;
+  // Picture frame (the frame button at the top right, ST.frame_mode): the photos only, as when idle, and the TV kept
+  // awake (no screensaver, no sleep, no Smart Idle turning it off) until the button is pressed again. A key brings the
+  // rows back as when idle; they go again after the idle time (FRAME_IDLE_S when Hide rows when idle is off).
+  var FRAME = false, FRAME_IDLE_S = 15;
   var WX_AMBIENT = true, WX_SUN_GRADE = true;
   // Now playing (#31), on unless switched off; the navigation sound: system, soft or off (#32)
   var NP_ON = true, KW_ON = true, SOUND_STYLE = "system", START_FOCUS = "people",
@@ -498,6 +502,7 @@
     person: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c.8-3.9 3.7-6 7.5-6s6.7 2.1 7.5 6"/></svg>',
     bolt: '<svg viewBox="0 0 24 24"><path d="M13 2.8 5.5 13.2h5.8L10.5 21l8-10.6h-5.9z"/></svg>',
     info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.2"/></svg>',
+    frame: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><rect x="6" y="7" width="12" height="10" rx=".5"/><path d="M6.5 16l3.5-3.5 2.5 2.5 2-2 3 3"/></svg>',
     download: '<svg viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/><path d="M4.5 16v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V16"/></svg>'
   };
   // weather glyphs for the date line, by Open-Meteo's WMO code
@@ -538,7 +543,7 @@
   // leaving the clock, date/weather and rotating scene visible. The first remote input wakes the
   // rows without activating the focused app.
   function idlePhotoAllowed() {
-    return IDLE_PHOTO_SECONDS > 0 && !kidsOn() && !document.hidden && !screenOffActive && !expanded && !lift &&
+    return (IDLE_PHOTO_SECONDS > 0 || FRAME) && !kidsOn() && !document.hidden && !screenOffActive && !expanded && !lift &&
       ["grid", "shelf", "people", "quick", "np"].indexOf(zone) >= 0;
   }
   function resetIdlePhoto() {
@@ -552,7 +557,23 @@
       if (!idlePhotoAllowed()) return;
       idlePhotoActive = true;
       document.documentElement.classList.add("idle-photo");
-    }, IDLE_PHOTO_SECONDS * 1000);
+    }, (IDLE_PHOTO_SECONDS || FRAME_IDLE_S) * 1000);
+  }
+  function setFrame(on, quiet) {
+    FRAME = !!on;
+    document.documentElement.classList.toggle("frame-mode", FRAME);
+    // the on-TV app keeps the screen on while the home shows (HomeActivity: FLAG_KEEP_SCREEN_ON)
+    try { if (TV && TV.keepScreenOn) TV.keepScreenOn(FRAME); } catch (e) {}
+    if (!quiet) {
+      ST.frame_mode = FRAME; saveSettings();
+      note(t(FRAME ? "frame_on_note" : "frame_off_note"));
+    }
+    if (FRAME && idlePhotoAllowed()) {
+      // straight to the photos, as if the idle time had passed
+      clearTimeout(idlePhotoTimer); idlePhotoTimer = null;
+      setTimeout(function () { if (FRAME && idlePhotoAllowed()) { idlePhotoActive = true; document.documentElement.classList.add("idle-photo"); } }, quiet ? 0 : 1500);
+    } else resetIdlePhoto();
+    renderQuick();
   }
   function idlePhotoInput(e) {
     // a dialog or screen that came forward while the rows were hidden gets its key straight away
@@ -1013,6 +1034,7 @@
     KEEP_PHOTO = typeof ST.keep_photo === "boolean" ? ST.keep_photo : HOME.keep_photo === true;
     var savedIdle = ST.idle_photo_seconds;
     var configuredIdle = HOME.idle_photo_seconds;
+    FRAME = ST.frame_mode === true;
     IDLE_PHOTO_SECONDS = IDLE_PHOTO_STEPS.indexOf(savedIdle) >= 0 ? savedIdle :
       (IDLE_PHOTO_STEPS.indexOf(configuredIdle) >= 0 ? configuredIdle : ON_TV ? 60 : 0);   // the on-TV app: rows hide after a minute unless set
     SMART_IDLE = normSmartIdle(ST.smart_idle || HOME.smart_idle);
@@ -1108,7 +1130,8 @@
     document.documentElement.classList.toggle("glass-icons", GLASS_ICONS);
     GLASS_AMT = glassAmount();
     CLOCK_LIQUID = (ST.clock_style || HOME.clock_style) === "liquid";
-    START_FOCUS = ["people", "apps", "keep_watching"].indexOf(ST.start_focus || HOME.start_focus) >= 0 ? (ST.start_focus || HOME.start_focus) : "people";
+    // the on-TV app starts on the first app (the owner, 29 Nov 2026); elsewhere on the people, as before
+    START_FOCUS = ["people", "apps", "keep_watching"].indexOf(ST.start_focus || HOME.start_focus) >= 0 ? (ST.start_focus || HOME.start_focus) : ON_TV ? "apps" : "people";
     glassClasses();
     // a link set in Home settings wins over home.video_url; one from config.json alone means on
     VIDEO_URL = typeof ST.video_url === "string" ? ST.video_url : typeof HOME.video_url === "string" ? HOME.video_url : "";
@@ -2970,6 +2993,7 @@
     if (!mins) mins = 15;
     // home.scene_clips_idle false: the clips never pause and nothing starts the TV's screensaver
     if (HOME.scene_clips_idle === false) mins = 0;
+    if (FRAME) mins = 0;   // a picture frame: the clips play on and the TV's screensaver is never started
     // Letting go of KEEP_SCREEN_ON counts as user activity, so Android's own countdown would only
     // start now. Where the screensaver button can work, start the TV's screensaver right away.
     if (mins > 0) clipIdleTimer = setTimeout(function () {
@@ -4761,7 +4785,7 @@
     var v = quickVisible();
     if (!topGear()) return v;
     // new layout: the sleep timer and the look switch live in Home settings, not at the top right
-    return v.filter(function (q) { return q !== "sleep" && q !== "look"; }).concat(["photoinfo", "settings"]);
+    return v.filter(function (q) { return q !== "sleep" && q !== "look"; }).concat(["frame", "photoinfo", "settings"]);
   }
   function quickCan(q) {
     {
@@ -4841,6 +4865,10 @@
       } else if (q === "reminder") {
         qHtml(el, ICONS.reminder + "<span>" + esc(t("quick_reminder")) + "</span>");
         el.setAttribute("aria-label", t("quick_reminder"));
+      } else if (q === "frame") {
+        qHtml(el, ICONS.frame + "<span>" + esc(t("frame")) + "</span>");
+        el.classList.toggle("set", FRAME);
+        el.setAttribute("aria-label", t("frame")); el.setAttribute("aria-pressed", FRAME ? "true" : "false");
       } else if (q === "photoinfo") {
         qHtml(el, ICONS.info + "<span>" + esc(t("photo_info")) + "</span>");
         el.setAttribute("aria-label", t("photo_info"));
@@ -5040,7 +5068,7 @@
     try { return !!(window.Soundscape && window.Soundscape.current && window.Soundscape.current() !== "off"); } catch (e) { return false; }
   }
   function checkSmartIdle() {
-    if (!SMART_IDLE.enabled || covered() || screenOffActive || idleAmbientActive) return;
+    if (FRAME || !SMART_IDLE.enabled || covered() || screenOffActive || idleAmbientActive) return;
     var mins = isQuietHours(SMART_IDLE.quiet_hours) ? SMART_IDLE.quiet_hours.idle_minutes : SMART_IDLE.home_idle_minutes;
     if (!mins && !window.MOCK_SMART_IDLE_MS) return;
     var thresh = window.MOCK_SMART_IDLE_MS || (mins * 60000);
@@ -5168,6 +5196,7 @@
     var q = one || quickShown()[qi];
     if (q === "sleep") openMenu();
     else if (q === "photoinfo") openPhotoInfo();
+    else if (q === "frame") setFrame(!FRAME);
     else if (q === "settings") openGear();
     else if (q === "picture") togglePicture();
     else if (q === "look") toggleLook();
@@ -13559,6 +13588,7 @@
     }).catch(function () {});
     hello.then(refresh).then(function () { mark("home-painted-live"); updTell(); updAsk(); homeAsk(); });
     resetIdlePhoto();
+    if (FRAME) setFrame(true, true);   // a picture frame stays one after a restart: photos only, the TV kept awake
   }
 
   if (MOCK || PREVIEW) {

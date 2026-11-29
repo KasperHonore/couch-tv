@@ -29,7 +29,8 @@ assert(/setInterval\(function \(\) \{ if \(!covered\(\)\) refreshMusic\(\); \}, 
 assert(/if \(!covered\(\)\) \{ if \(!screenOffActive\) renderQuick\(\); refreshBedtimeDim\(\); \}/.test(app), 'the soundscape still follows the sleep timer in the dark');
 assert(/if \(zone !== "settings" && active\(\) && sceneMayChange\(\)\)/.test(app), 'scenes wait while covered and in the dark');
 assert(/setTimeout\(followWhoTick, 3000\)/.test(app) && !/setInterval\(followWho, 3000\)/.test(app), 'the profile poll is a backing-off tick');
-assert(/if \(!SMART_IDLE\.enabled \|\| covered\(\)/.test(app), 'smart idle waits while covered');
+assert(/if \((FRAME \|\| )?!SMART_IDLE\.enabled \|\| covered\(\)/.test(app), 'smart idle waits while covered');
+assert(/if \(FRAME \|\| !SMART_IDLE\.enabled/.test(app), 'smart idle never turns a picture frame off');
 // (front: whether the page was paused, so a refresh after a phone save is not the home coming to the front)
 assert(/resume: function \(\) \{ var front = PAGE_PAUSED; PAGE_PAUSED = false; clock\(\);/.test(app), 'tv.resume redraws the clock first');
 

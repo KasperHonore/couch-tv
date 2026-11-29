@@ -168,8 +168,8 @@ try {
     const dock = () => page.evaluate(() => [...document.querySelectorAll("#grid .app")].map((e) => e.getAttribute("data-pkg")));
     const first = (await dock())[0];
     // hold OK on the first app, Remove from dock
-    for (let k = 0; k < 6 && (await zoneOf(page)) !== "grid"; k++) await press(page, "ArrowDown", 180);
-    for (let k = 0; k < 12; k++) await press(page, "ArrowLeft", 60);
+    // the first app: Home puts the focus there (the on-TV app also starts there; Left from it wraps to All apps)
+    await page.evaluate(() => window.tv.home()); await page.waitForTimeout(400);
     const at = await page.evaluate(() => { const f = document.querySelector("#grid .app.focus"); return f && f.getAttribute("data-pkg"); });
     await page.keyboard.down("Enter"); await page.waitForTimeout(900); await page.keyboard.up("Enter"); await page.waitForTimeout(400);
     const items = await page.evaluate(() => [...document.querySelectorAll("#app-pop .grow b, .app-pop.on .grow b")].map((b) => b.textContent));

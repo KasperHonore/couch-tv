@@ -266,6 +266,18 @@ class HomeActivity : Activity() {
         }
         @JavascriptInterface fun openSettings(): Boolean = runCatching { Tv.openSettings() }.isSuccess
         /**
+         * The home's picture frame (the frame button): the screen stays on while the home is in front, so the TV's
+         * screensaver and its sleep after inactivity never come. Only this window: an app opened on top is unaffected.
+         */
+        @JavascriptInterface fun keepScreenOn(on: Boolean) {
+            main.post {
+                runCatching {
+                    if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+        }
+        /**
          * The gear menu's Phone remote (launch audit, 24 Nov 2026: /get says "open Settings, then Phone remote", and the home's
          * gear had none): the setup screen's Settings, on Phone remote, with its QR and code. Back comes back to the home.
          */

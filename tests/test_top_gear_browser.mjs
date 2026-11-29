@@ -114,7 +114,7 @@ try {
     ok(f[0] === "people", "off: Up from a card on the left: the people (" + f.join() + ")");
     for (let k = 0; k < 6 && (await focus(page))[0] !== "quick"; k++) await press(page, "ArrowRight", 150);
     f = await focus(page);
-    ok(f[0] === "quick" && f[1] === "q-photoinfo", "off: Right past the people: the first button at the top right (" + f.join() + ")");
+    ok(f[0] === "quick" && f[1] === "q-frame", "off: Right past the people: the first button at the top right, the picture frame (" + f.join() + ")");
     await press(page, "ArrowDown");
     f = await focus(page);
     ok(f[0] === "shelf" && f[1] === card[1], "off: Down from the top right goes back to that card (" + f.join() + ")");
@@ -251,7 +251,7 @@ try {
     ok(/24°/.test(top.wx) && /Holstebro/.test(top.wx), "redesign: the weather and the place under the date (" + top.wx + ")");
     ok(/tabular-nums/.test(top.nums), "redesign: tabular digits (" + top.nums + ")");
     ok(!top.oldDate && !top.oldTime && !top.inScenes, "redesign: the old centred date line is hidden, the clock is not in the scenes");
-    ok(top.btns.length === 2 && top.btns.every((b) => Math.abs(b[0] - top.ctl) <= 1 && Math.abs(b[1] - top.ctl) <= 1), "redesign: two equal round controls of --rd-ctl (" + JSON.stringify(top.btns) + ")");
+    ok(top.btns.length === 3 && top.btns.every((b) => Math.abs(b[0] - top.ctl) <= 1 && Math.abs(b[1] - top.ctl) <= 1), "redesign: three equal round controls of --rd-ctl: frame, i, gear (" + JSON.stringify(top.btns) + ")");
     ok(Math.abs(top.btns[top.btns.length - 1][2] - (1920 - top.margin)) <= 1, "redesign: the last control ends on the right margin (" + top.btns[top.btns.length - 1][2] + ")");
     ok(top.people.right <= top.quick.left && Math.abs(top.people.top - top.quick.top) <= 1 && Math.abs(top.people.height - top.ctl) <= 1, "redesign: the people sit before the controls in the same row, as tall (" + [top.people.right, top.quick.left, top.people.top, top.quick.top, top.people.height].map(Math.round).join() + ")");
 

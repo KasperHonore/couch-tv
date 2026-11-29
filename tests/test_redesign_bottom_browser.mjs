@@ -99,6 +99,9 @@ try {
     const page = await open("ontv=1&immich=pairs&dockclassic=0&plex=1&dock=" + dock);
     ok(await page.evaluate(() => document.documentElement.classList.contains("redesign")), "dock=" + dock + ": the new layout is on");
     ok((await page.evaluate(() => document.getElementById("shelf-title").textContent)).indexOf("Continue watching") === 0, "the row says Continue watching");
+    // the on-TV app starts on the first app, which is drawn 1.07 times bigger: measured with nothing focused
+    await page.evaluate(() => document.querySelectorAll(".focus").forEach((e) => e.classList.remove("focus")));
+    await page.waitForTimeout(400);
     const grid = await box(page, "#grid"), card = await box(page, "#shelf .ncard"), head = await box(page, "#shelf-title");
     const tiles = await page.evaluate(() => document.querySelectorAll("#grid .app").length);
     const first = await box(page, "#grid .app");
