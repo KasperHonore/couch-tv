@@ -9,10 +9,11 @@ branches, merging, versioning or releasing.
 | Branch | What it is | Rule |
 |---|---|---|
 | `main` | An exact copy of upstream's `main`. | **Never commit family work here.** Only sync it from upstream. |
-| `family` | The default branch: upstream plus every family feature. | All family work goes here, and every release is built from here. |
+| `family` | The default branch: upstream plus every family feature. | All family work goes here, and every family release is built from here. |
 
 Remotes on the owner's computer: `origin` is upstream (Seagey/couch-tv), `fork` is this fork (KasperHonore/couch-tv).
-A change meant for upstream starts on a new branch from `main` (a clean copy), never from `family`.
+A change meant for upstream starts on a new branch from `main` (a clean copy), never from `family`. Other builds may come later
+(a `homelab` branch, say): see More variants later below.
 
 ## Taking in upstream's new work (do this regularly)
 
@@ -76,6 +77,29 @@ upstream version, start again at `.1`. The TV only installs a higher `versionCod
 - `scripts/privacy-scan.sh` allows plex.tv's `api/home/users` path and the made-up example addresses in the tests.
 
 Background and decisions: `docs/PRODUCT_SPECIFICATION.md` and `docs/SPEC-GAP-ANALYSIS.md`.
+
+## More variants later (a "homelab" build, say)
+
+`family` may not stay the only build. A future variant (for example `homelab`) follows the same pattern:
+
+- **Its own long-lived branch**, named after it (`homelab`). Branch it from `family` when it builds on the family
+  features, or from `main` when it is a different take on plain upstream. Write down which in this file.
+- **Upstream flows down, never up:** `main` (upstream) merges into `family`; a variant based on `family` merges
+  `family` in after that; a variant based on `main` merges `main` in directly. Never merge a variant back into
+  `family` or `main`. A change all variants want is made on the lowest branch they share and merged down.
+- **Keep the releases apart.** Each TV's updater takes this fork's latest release (`UpdateRules.REPO`, GitHub's
+  `releases/latest`), so two variants published on the same fork would be offered to each other's TVs. Before the
+  second variant's first release, pick one of these and record it here:
+  1. **Its own fork or repository** (simplest): `UpdateRules.REPO` on that branch points to it.
+  2. **Its own tag prefix on this fork** (`homelab-v0.13.19.1`), and `UpdateRules` on each branch only takes its own
+     prefix (the family keeps `v...`). The family's updater needs that change *before* the first homelab release.
+  3. **Its own app id** (`applicationId`), so it installs beside the family build instead of over it.
+- **Versions:** the same rule (upstream's version plus the variant's own fourth number). Separate releases (option 1
+  or 2) keep their counters apart; on one shared tag list the fourth numbers must never repeat.
+- **Its own section in this file:** what only that variant has, its key, where its TVs update from, and its
+  known test failures, as the family has above.
+- `scripts/release-fork.sh` publishes `v<versionName>` on this fork: a variant on this fork needs its own release
+  script or a parameter for its tag prefix.
 
 ## Tests
 
