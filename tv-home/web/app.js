@@ -1137,6 +1137,7 @@
     IM_META = IMMICH_SRC && CFG.immich.meta && typeof CFG.immich.meta === "object" ? CFG.immich.meta : {};
     PHOTO_META_LINE = typeof ST.photo_meta_line === "boolean" ? ST.photo_meta_line : HOME.photo_meta_line !== false;
     PHOTO_PAIRS = typeof ST.photo_pairs === "boolean" ? ST.photo_pairs : HOME.photo_pairs !== false;
+    PHOTO_ORDER = PHOTO_ORDERS.indexOf(ST.photo_order) >= 0 ? ST.photo_order : PHOTO_ORDERS.indexOf(HOME.photo_order) >= 0 ? HOME.photo_order : "shuffle";
     SCENE_MS = Math.max(5, parseInt(ST.scene_seconds || HOME.scene_seconds, 10) || 20) * 1000;
     sceneLibNow();
     var people = CFG.people || [{ id: "person1", name: "Person 1" }, { id: "person2", name: "Person 2" }];
@@ -1629,6 +1630,43 @@
   // the next such photo in the shuffled list, each filling its half (app.css .scene.pair). Wide photos, photos
   // Immich gave no size for, and a narrow one left with no partner stay single, as before.
   var PHOTO_PAIRS = true, PAIR_ASPECT = 1.2, PAIR_GAP_REM = 0.6;
+  // The order the album's photos come in (Home settings, Backgrounds; home.photo_order): shuffled, or by the day they
+  // were taken, oldest or newest first. In date order the home goes on from the last photo it showed, also after a
+  // restart (IM_POS, kept on this TV), and builds the next IMMICH_SHOW scenes when it reaches the end of these.
+  var PHOTO_ORDERS = ["shuffle", "oldest", "newest"], PHOTO_ORDER = "shuffle", IM_POS = "tvhome.immich.pos";
+  function imDated() { return PHOTO_ORDER === "oldest" || PHOTO_ORDER === "newest"; }
+  function imTime(id) { var m = IM_META[id], t = m && m.date ? Date.parse(m.date) : NaN; return isNaN(t) ? null : t; }
+  // the album's ids in date order (a photo with no date goes last, in the album's own order), from after the last one shown
+  function imOrdered(ids) {
+    var at = {}, newest = PHOTO_ORDER === "newest";
+    ids.forEach(function (id, k) { at[id] = k; });
+    var out = ids.slice().sort(function (a, b) {
+      var ta = imTime(a), tb = imTime(b);
+      if (ta == null || tb == null) return ta == null && tb == null ? at[a] - at[b] : ta == null ? 1 : -1;
+      return ta === tb ? at[a] - at[b] : newest ? tb - ta : ta - tb;
+    });
+    var pos = kept(IM_POS), last = -1;
+    if (pos && pos.order === PHOTO_ORDER && Array.isArray(pos.ids)) pos.ids.forEach(function (id) { last = Math.max(last, out.indexOf(id)); });
+    return last >= 0 && last < out.length - 1 ? out.slice(last + 1).concat(out.slice(0, last + 1)) : out;
+  }
+  // the scene on screen is where the home goes on from (date order only)
+  function imKeepPos(s) {
+    if (!s || !s.immich || !imDated()) return;
+    keep(IM_POS, { order: PHOTO_ORDER, ids: s.pair ? s.pair.slice() : [s.imId] });
+  }
+  // the app fetches the photos of the next scenes before they are shown (Immich.ahead); asked again every few scenes
+  var IM_AHEAD_SCENES = 12, imAheadAt = -99;
+  function imAhead(from, force) {
+    if (!ON_TV || !IMMICH || !SCENES.length || !SCENES[0].immich) return;
+    if (!force && Math.abs(from - imAheadAt) < 4) return;
+    imAheadAt = from;
+    var ids = [];
+    for (var k = 0; k < Math.min(IM_AHEAD_SCENES, SCENES.length); k++) {
+      var sc = SCENES[(from + k) % SCENES.length];
+      if (sc && sc.immich) (sc.pair || [sc.imId]).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
+    }
+    if (ids.length) api("POST", "/api/immich/ahead", { ids: ids }).then(function () {}, function () {});
+  }
   // IM_OK: a photo of the album has come in on this page; IM_BAD: the ones that did not before any did
   var IM_FELL = { on: false, at: 0 }, IM_OK = false, IM_BAD = {}, IM_RETRY_MS = 10 * 60000, IM_HIDING = false;
   function imSrc(id) { return "http://tvos.invalid/immich/" + encodeURIComponent(id); }
@@ -1637,7 +1675,8 @@
     var ids = (cfg && Array.isArray(cfg.photos) ? cfg.photos : []).filter(function (id) { return typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id); });
     // the new layout: an id the album lists twice is one photo (two halves are never the same picture)
     if (rd) ids = ids.filter(function (id) { var k = id.toLowerCase(); if (seen[k]) return false; seen[k] = true; return true; });
-    for (var i = ids.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = ids[i]; ids[i] = ids[j]; ids[j] = x; }
+    if (imDated()) ids = imOrdered(ids);
+    else for (var i = ids.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = ids[i]; ids[i] = ids[j]; ids[j] = x; }
     var out = [], used = {}, narrow = [], ni = 0;
     if (PHOTO_PAIRS) ids.forEach(function (id, k) { if (photoNarrow(IM_META[id])) narrow.push(k); });
     for (var k = 0; k < ids.length && out.length < IMMICH_SHOW; k++) {
@@ -1834,6 +1873,7 @@
     $("scenes").innerHTML = "";
     buildScenes();
     scene = 0; switching = false; pendingScene = -1;
+    imAhead(0, true);
     showScene(0);
     sceneTicker();
     photoMetaLine();
@@ -2990,6 +3030,8 @@
   }
   function swapScene(i, prev) {
     scene = i;
+    imKeepPos(SCENES[i]);
+    imAhead(i);
     var date = $("date");
     date.classList.add("swap");
     setTimeout(function () {
@@ -3347,11 +3389,15 @@
     if (sceneEls[scene] && (!sceneEls[scene].classList.contains("ready") || sceneEls[scene].dataset.nopics)) readyScene(scene);   // a design's background just went
     // Photo information is about the photo on screen: it stays while the panel is open
     if (SCENES.length < 2 || zone === "photoinfo") return;
+    // Immich gone away or back (the app hands the home only the photos on the TV while it is away): looked at now and then
+    if (IMMICH && ON_TV && Date.now() - imLookAt > 120000) { imLookAt = Date.now(); immichCheck(); }
     if (zone !== "settings" && active() && sceneMayChange()) {
       if (SUN_SYNC) applySunSync();
+      else if (IMMICH && imDated() && SCENES.length > 1 && nextFrom(scene) <= scene && SCENES[scene] && SCENES[scene].immich) rebuildScenes();   // the next photos by date
       else showScene(nextFrom(scene));
     }
   }
+  var imLookAt = Date.now();
 
   // g34: the phone remote's Scene buttons (ask.js reads them from /api/say). The Night look shows the
   // next or the previous scene that is switched on, Classic the next or the previous photo; the Loop
@@ -6871,7 +6917,7 @@
     if (OLD_ENGINE) {
       if (NIGHT) $("grid").style.width = (GRID_COLS * dockTileRem() + (GRID_COLS - 1) * 1.625 + (LOOP ? 0 : 3.5)) + "rem";
       // the new layout's sizes are tokens: an engine without custom properties keeps the width above
-      if (NIGHT && redesignOn() && !DOCK_BANNERS) $("grid").style.width = "calc(" + GRID_COLS + " * var(--rd-icon) + " + (GRID_COLS - 1) + " * var(--rd-icon-gap) + 2 * var(--rd-dock-pad))";
+      if (NIGHT && redesignOn() && !DOCK_BANNERS) $("grid").style.width = "calc(" + GRID_COLS + " * var(--rd-icon) + " + (GRID_COLS - 1) + " * var(--rd-icon-gap) + 2 * var(--rd-row-inset))";
       var lastRow = Math.floor((gridEls.length - 1) / GRID_COLS) * GRID_COLS;
       gridEls.forEach(function (el, i) {
         if (i % GRID_COLS === GRID_COLS - 1) el.classList.add("end-col");
@@ -8498,6 +8544,15 @@
         PHOTO_PAIRS = !PHOTO_PAIRS; ST.photo_pairs = PHOTO_PAIRS; saveSettings();
         rebuildScenes();
       } });
+      // the order the photos come in: shuffled, oldest first, newest first
+      if (on) rows.push({ kind: "cycle", key: "bg-order", label: t("bg_order"), sub: t("bg_order_sub"), value: t("bg_order_" + PHOTO_ORDER), act: function () {
+        PHOTO_ORDER = PHOTO_ORDERS[(PHOTO_ORDERS.indexOf(PHOTO_ORDER) + 1) % PHOTO_ORDERS.length];
+        ST.photo_order = PHOTO_ORDER; saveSettings();
+        rebuildScenes();
+      } });
+      // what is kept on the TV for days without the server
+      if (on && st.cache_mb != null) rows.push(info("bg-cache", t("bg_cache"), "",
+        (st.offline ? t("bg_offline") + " " : "") + t("bg_cache_sub", { n: st.cached || 0, mb: st.cached_mb || 0, max: st.cache_mb })));
       rows.push({ kind: "action", key: "bg-account", label: t("bg_account"), sub: t("bg_signin_phone"), act: imOpenPhone });
       rows.push({ kind: "action", key: "bg-signout", label: t("bg_signout"), sub: t("bg_signout_sub"), danger: true, act: imOff });
     }

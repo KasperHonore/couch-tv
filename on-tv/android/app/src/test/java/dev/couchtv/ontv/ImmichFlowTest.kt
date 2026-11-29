@@ -71,6 +71,10 @@ class ImmichFlowTest {
         override fun background(job: () -> Unit) { if (deferJobs) later = job else job() }
         override fun decodes(f: File, type: String) = f.readBytes().let { it.size >= 3 && it[0] == 0xFF.toByte() && it[1] == 0xD8.toByte() }
         override fun now() = now
+        var warm = false
+        var limit = Immich.CACHE_FILES to Immich.CACHE_BYTES
+        override fun warmAhead() = warm
+        override fun cacheLimit() = limit
     }
 
     /** A pretend Immich: answers by "METHOD /path", records every call and which key it carried. */
@@ -247,8 +251,86 @@ class ImmichFlowTest {
         assertTrue(Immich.signedIn())
         assertEquals(listOf(p1, p2), Immich.photoIds())
         assertTrue(cached.exists())
-        assertEquals(0, env.refreshes)
+        assertEquals("the home is told once: it shows what is on the TV now", 1, env.refreshes)
         assertNotNull(Immich.photo(p1))
+    }
+
+    // ------------------------------------------------------------------ offline, fetching ahead, the cache's size
+
+    private fun jpeg(id: String) { net.routes["GET /api/assets/$id/thumbnail"] = { Immich.Resp(200, "image/jpeg", ByteArrayInputStream(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 7, 7))) } }
+
+    @Test fun offlineTheHomeGetsOnlyThePhotosOnTheTvAndTheWholeAlbumWhenImmichAnswers() {
+        linked()   // p1 cached, p2 not
+        env.prefs["immich_refreshed"] = env.now.toString()   // just read: no refresh on the first look
+        env.files["immich-photos.json"] = JSONArray(listOf(p1, p2, p3)).toString()
+        val online = Immich.sig()
+        assertEquals(listOf(p1, p2, p3), (0 until 3).map { Immich.forPage()!!.getJSONArray("photos").optString(it) })
+        net.down("POST /api/search/metadata")
+        Immich.refreshSoon(force = true)
+        assertTrue(Immich.offline())
+        val off = Immich.forPage()!!
+        assertTrue(off.getBoolean("offline"))
+        assertEquals("only what is on the TV", JSONArray(listOf(p1)).toString(), off.getJSONArray("photos").toString())
+        assertNotEquals("the home starts again with the shorter list", online, Immich.sig())
+        // a photo not on the TV is not even asked for while offline
+        val before = net.calls.size
+        assertNull(Immich.photo(p2))
+        assertEquals(before, net.calls.size)
+        // Immich answers again (asked again after a few minutes, from the home's own check): the whole album
+        net.on("POST /api/search/metadata", 200, page(p1, p2, p3))
+        env.now += 3 * 60_000L
+        Immich.state()
+        assertFalse(Immich.offline())
+        assertEquals(3, Immich.forPage()!!.getJSONArray("photos").length())
+        assertEquals(online, Immich.sig())
+    }
+
+    @Test fun nothingOnTheTvOfflineStillHandsTheHomeTheAlbum() {
+        linked(); File(env.dir, "$p1.jpg").delete()
+        net.down("POST /api/search/metadata")
+        Immich.refreshSoon(force = true)
+        assertEquals("the home falls back to its built-in scenes by itself", 2, Immich.forPage()!!.getJSONArray("photos").length())
+    }
+
+    @Test fun whatTheHomeShowsNextIsFetchedFirstThenTheAlbumUpToMostOfTheCache() {
+        linked(); File(env.dir, "$p1.jpg").delete()
+        val ids = (1..10).map { "%08x-0000-4000-8000-000000000000".format(it) }
+        env.files["immich-photos.json"] = JSONArray(ids).toString()
+        ids.forEach { jpeg(it) }
+        env.warm = true; env.limit = 6 to 1_000_000L
+        Immich.ahead(listOf(ids[7], ids[3], "not-an-id"))
+        val fetched = net.calls.filter { it.endsWith("/thumbnail") }.map { it.removePrefix("GET /api/assets/").removeSuffix("/thumbnail") }
+        assertEquals("the next ones first, in the home's order", listOf(ids[7], ids[3]), fetched.take(2))
+        assertEquals("then the album from there, to 80% of the cache (4 of 6)", 4, Immich.cachedOf(ids).size)
+        assertEquals(ids[4], fetched[2])
+    }
+
+    @Test fun fetchingAheadNeverDropsTheAlbumOnARefusal() {
+        linked()
+        env.files["immich-photos.json"] = JSONArray(listOf(p1, p2, p3)).toString()
+        net.on("GET /api/assets/$p2/thumbnail", 404, "{}")
+        net.on("GET /api/assets/$p3/thumbnail", 401, "{}")
+        env.warm = true
+        Immich.ahead(listOf(p2, p3))
+        assertTrue(Immich.signedIn())
+        assertEquals(listOf(p1, p2, p3), Immich.photoIds())
+        assertTrue(net.calls.none { it.startsWith("GET /api/albums/") })
+    }
+
+    @Test fun fetchingAheadStopsWhenTheServerIsAway() {
+        linked()
+        env.files["immich-photos.json"] = JSONArray(listOf(p1, p2, p3)).toString()
+        net.down("GET /api/assets/$p2/thumbnail"); jpeg(p3)
+        env.warm = true
+        Immich.ahead(listOf(p2, p3))
+        assertTrue(Immich.offline())
+        assertTrue(net.calls.none { it == "GET /api/assets/$p3/thumbnail" })
+    }
+
+    @Test fun theStateSaysWhatTheCacheHolds() {
+        linked(); env.limit = 300 to 120L * 1024 * 1024
+        val st = Immich.state()
+        assertEquals(1, st.getInt("cached")); assertEquals(120, st.getInt("cache_mb")); assertFalse(st.getBoolean("offline"))
     }
 
     @Test fun aPreviewRefusedWithA401DropsEverything() {

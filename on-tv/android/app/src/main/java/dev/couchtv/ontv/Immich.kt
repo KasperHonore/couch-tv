@@ -38,6 +38,13 @@ import java.security.SecureRandom
  * When Immich says the key is gone (401) or the album may no longer be read (403, 404), the ids and the cached
  * pictures go at once and the home shows the built-in scenes. Only a failed network keeps the cache.
  *
+ * The cache (cacheDir/immich, screen sized previews): its size comes from the TV ([Env.cacheLimit]: a share of the
+ * free storage, less on a low memory TV). The photos the home shows next are fetched ahead ([ahead], [warm]), and
+ * while the server answers, the cache is filled to most of its size from the album, so the slideshow seldom waits
+ * for the server and has photos to show without it. When Immich cannot be reached, the home is handed only the
+ * photos already on the TV ([offline]); the server is asked again every few minutes, and the whole album comes
+ * back once it answers.
+ *
  * Signing in happens on the phone (/immich/?k=<key>, [Phone]), from a QR code in Home settings,
  * Backgrounds: typing an email and password with a TV remote is too hard.
  */
@@ -66,6 +73,14 @@ object Immich {
     const val MAX_FILE = 25L * 1024 * 1024
     private const val MAX_HIDDEN = 5000
     private const val REFRESH_MS = 30 * 60_000L
+    /** While Immich cannot be reached: asked again this often. */
+    private const val OFFLINE_RETRY_MS = 3 * 60_000L
+    /** Fetched ahead: this many of the photos the home shows next. */
+    const val AHEAD = 24
+    /** Filled from the album while the server answers: up to this share of the cache, so what the home shows next always fits. */
+    const val FILL_SHARE = 0.8
+    /** Between two photos fetched in the background, so a TV that is streaming hardly notices. */
+    private const val WARM_PAUSE_MS = 1500L
     /** Everything the TV may do with her account: list albums, find their photos, view a photo's preview. */
     val PERMISSIONS = listOf("album.read", "asset.read", "asset.view")
     const val KEY_NAME = "Couch TV"
@@ -106,6 +121,11 @@ object Immich {
         /** Whether a fetched file is a picture the TV can draw. */
         fun decodes(f: File, type: String): Boolean
         fun now(): Long
+        /** How many pictures the cache may keep, and how many bytes. */
+        fun cacheLimit(): Pair<Int, Long> = CACHE_FILES to CACHE_BYTES
+        /** Whether photos are fetched before the home asks for them (off in most tests). */
+        fun warmAhead(): Boolean = true
+        fun pause(ms: Long) {}
     }
 
     private object UrlHttp : Http {
@@ -149,6 +169,22 @@ object Immich {
             return false
         }
         override fun now() = System.currentTimeMillis()
+        /**
+         * A TV with little storage or memory keeps fewer: an eighth of the free storage (counting what the cache
+         * holds now), at most 300 MB, or 100 MB on a low memory TV (Android's own flag, or under about 1.7 GB);
+         * never under 40 MB unless the storage is nearly full. About 400 KB a preview gives the count.
+         */
+        override fun cacheLimit(): Pair<Int, Long> {
+            val mb = 1024L * 1024L
+            val am = Store.context().getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            val total = runCatching { android.app.ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }.totalMem }.getOrDefault(0L)
+            val low = am?.isLowRamDevice == true || (total in 1 until 1_700L * mb)
+            val dir = cacheDir()
+            val room = dir.usableSpace + (dir.listFiles()?.sumOf { it.length() } ?: 0L)
+            val bytes = minOf(if (low) 100L * mb else 300L * mb, room / 8).coerceAtLeast(minOf(40L * mb, room / 2))
+            return (bytes / (400L * 1024L)).toInt().coerceIn(60, 600) to bytes
+        }
+        override fun pause(ms: Long) { runCatching { Thread.sleep(ms) } }
     }
 
     @Volatile private var env: Env = StoreEnv
@@ -156,7 +192,10 @@ object Immich {
     @Volatile private var migrated = false
 
     /** For the tests only: a fake TV and a fake Immich; null puts the TV's own back. */
-    fun useForTests(e: Env?, h: Http?) { env = e ?: StoreEnv; http = h ?: UrlHttp; migrated = false; refreshing = false; gen = 0 }
+    fun useForTests(e: Env?, h: Http?) {
+        env = e ?: StoreEnv; http = h ?: UrlHttp; migrated = false; refreshing = false; gen = 0
+        offlineSince = 0L; warming = false; nextIds = emptyList()
+    }
 
     /** Changes (under [lock]) whenever the key, the server, the album or its photos change, so a refresh that
      *  started before never writes over what came after it. */
@@ -281,7 +320,36 @@ object Immich {
     fun visibleIds(): List<String> { val h = hiddenIds(); return photoIds().filter { it !in h } }
 
     /** Changes when the album or its shown photos change: the home page compares it to start again (app.js immichCheck). */
-    fun sig(): String { val ids = visibleIds(); return if (albumId() == null || ids.isEmpty()) "" else (albumId() + ":" + ids.joinToString(",")).hashCode().toString() }
+    fun sig(): String {
+        val ids = visibleIds()
+        if (albumId() == null || ids.isEmpty()) return ""
+        // offline, the home shows only what is on the TV: a different list, so the home starts again on going offline and back
+        val off = if (offline()) "|off:" + cachedOf(ids).joinToString(",") else ""
+        return (albumId() + ":" + ids.joinToString(",") + off).hashCode().toString()
+    }
+
+    // ------------------------------------------------------------------ offline, and the cache
+
+    /** When Immich last could not be reached (0: it answers). Kept in memory: a TV that starts again asks first. */
+    @Volatile private var offlineSince = 0L
+    fun offline() = offlineSince > 0L
+    private fun wentOffline() { if (offlineSince == 0L) offlineSince = env.now() }
+    private fun cameBack() {
+        if (offlineSince == 0L) return
+        offlineSince = 0L
+        runCatching { env.refreshHome() }   // the whole album again
+    }
+    private fun cachedFile(id: String): File? =
+        env.cacheDir().listFiles { f -> f.name.startsWith("$id.") && !f.name.endsWith(".part") }?.firstOrNull()
+    /** The photos of [ids] that are on the TV, in the same order. */
+    fun cachedOf(ids: List<String>): List<String> {
+        val have = (env.cacheDir().listFiles { f -> !f.name.endsWith(".part") } ?: emptyArray()).map { it.name.substringBefore('.') }.toHashSet()
+        return ids.filter { it in have }
+    }
+    private fun cacheSize(): Pair<Int, Long> {
+        val fs = env.cacheDir().listFiles { f -> !f.name.endsWith(".part") } ?: emptyArray()
+        return fs.size to fs.sumOf { it.length() }
+    }
 
     /** What Home settings, Backgrounds and the phone page show. Never the key. */
     fun state(): JSONObject {
@@ -300,6 +368,9 @@ object Immich {
             .put("hidden", hiddenIds().size)
             .put("sig", sig())
             .put("refreshed", env.str(K_REFRESHED)?.toLongOrNull() ?: 0L)
+            .put("offline", offline())
+            .also { o -> val (n, b) = cacheSize(); o.put("cached", n).put("cached_mb", (b + 512L * 1024L) / (1024L * 1024L)).put("cache_mb", env.cacheLimit().second / (1024L * 1024L)) }
+            .also { if (offline() && signed && albumId() != null) refreshSoon() }   // the home asks this on coming back: offline, Immich is tried again
     }
 
     /**
@@ -310,12 +381,17 @@ object Immich {
         if (env.isGuest(env.who())) return null
         if (!signedIn() || albumId() == null) return null
         refreshSoon()   // in the background: a key taken away shows on the next page load
-        val ids = visibleIds()
+        var ids = visibleIds()
         if (ids.isEmpty()) return null
+        warmSoon()
+        // Immich cannot be reached: only the photos on the TV (all of them while none are)
+        val off = offline()
+        if (off) cachedOf(ids).takeIf { it.isNotEmpty() }?.let { ids = it }
         val all = env.readJson(META) as? JSONObject ?: JSONObject()
         val meta = JSONObject()
         ids.forEach { id -> all.optJSONObject(id)?.let { meta.put(id, it) } }
         return JSONObject().put("album", env.str(K_ALBUM_NAME) ?: "").put("photos", JSONArray(ids)).put("sig", sig()).put("meta", meta)
+            .put("offline", off)
     }
 
     // ------------------------------------------------------------------ Immich calls
@@ -564,7 +640,7 @@ object Immich {
         val album = albumId() ?: return
         if (!signedIn() || refreshing) return
         val last = env.str(K_REFRESHED)?.toLongOrNull() ?: 0L
-        if (!force && env.now() - last < REFRESH_MS) return
+        if (!force && env.now() - last < (if (offline()) OFFLINE_RETRY_MS else REFRESH_MS)) return
         refreshing = true
         val g = gen
         val name = env.str(K_ALBUM_NAME) ?: ""
@@ -581,12 +657,15 @@ object Immich {
                         if (ids != before) { gen++; changed = true }
                     }
                 }
-                if (changed) env.refreshHome()
+                val back = offline()
+                if (back) cameBack() else if (changed) env.refreshHome()
+                warmSoon()
             } catch (e: Refused) {
                 handleRefused(e.code, album, g)
             } catch (e: Exception) {
-                // the network: keep what is cached, try again in 30 minutes, not on every page load
+                // the network: keep what is cached, try again in a few minutes, not on every page load; the home shows what is on the TV
                 warn("refresh: ${e.javaClass.simpleName}")
+                if (e is IOException || e.cause is IOException) { val was = offline(); wentOffline(); if (!was) runCatching { env.refreshHome() } }
                 synchronized(lock) { if (gen == g) env.putStr(K_REFRESHED, env.now().toString()) }
             } finally { refreshing = false }
         }
@@ -669,19 +748,33 @@ object Immich {
         if (!validId(id)) return null
         // only this album's shown photos, and only while signed in: never any asset by id, never a cached one after a sign out
         if (!signedIn() || id !in visibleIds()) return null
-        val dir = env.cacheDir()
-        dir.listFiles { f -> f.name.startsWith("$id.") && !f.name.endsWith(".part") }?.firstOrNull()?.let { f ->
+        cachedFile(id)?.let { f ->
             f.setLastModified(env.now())
             return f to mimeOf(f.name)
         }
+        if (offline()) return null   // not on the TV, and Immich cannot be reached: the home is handed only what is here
+        return fetch(id, refusals = true)
+    }
+
+    /**
+     * One preview fetched into the cache. [refusals]: a refusal from Immich is acted on ([photoRefused]: the key or the
+     * album may be gone); fetching ahead never does that, it only leaves the photo out.
+     */
+    private fun fetch(id: String, refusals: Boolean): Pair<File, String>? {
+        val dir = env.cacheDir()
         val g = gen
         val album = albumId() ?: return null
         val key = token() ?: return null
         val r = try {
             http.send("GET", server() + "/api/assets/$id/thumbnail?size=preview", mapOf("x-api-key" to key), null)
-        } catch (e: Exception) { warn("photo: ${e.javaClass.simpleName}"); return null }
+        } catch (e: Exception) {
+            warn("photo: ${e.javaClass.simpleName}")
+            if (e is IOException) { val was = offline(); wentOffline(); if (!was) runCatching { env.refreshHome() } }
+            return null
+        }
         r.use {
-            if (r.code !in 200..299) { photoRefused(r.code, id, album, g); return null }
+            if (r.code !in 200..299) { if (refusals) photoRefused(r.code, id, album, g); return null }
+            cameBack()
             val type = (r.type ?: "image/jpeg").substringBefore(';').trim().lowercase()
             val ext = when (type) { "image/webp" -> "webp"; "image/png" -> "png"; "image/avif" -> "avif"; else -> "jpg" }
             // its own file for this one fetch: two fetches of the same photo never write into each other
@@ -699,6 +792,45 @@ object Immich {
             } catch (e: Exception) {
                 tmp.delete(); warn("photo: ${e.javaClass.simpleName}"); return null
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ fetching ahead
+
+    /** The photos the home shows next, in its order (POST /api/immich/ahead). */
+    @Volatile private var nextIds: List<String> = emptyList()
+    @Volatile private var warming = false
+
+    /** The home says what it shows next; those are fetched now, then the cache is filled from the album. */
+    fun ahead(ids: List<String>) {
+        nextIds = ids.filter { validId(it) }.distinct().take(AHEAD * 4)
+        warmSoon()
+    }
+
+    fun warmSoon() {
+        if (warming || offline() || !env.warmAhead() || !signedIn() || albumId() == null) return
+        warming = true
+        env.background { try { warm() } catch (e: Exception) { warn("warm: ${e.javaClass.simpleName}") } finally { warming = false } }
+    }
+
+    /** One photo at a time, a pause between: first what the home shows next, then the album from there until the cache is mostly full. */
+    private fun warm() {
+        val g = gen
+        val shown = visibleIds()
+        if (shown.isEmpty()) return
+        val set = shown.toHashSet()
+        val next = nextIds.filter { it in set }.take(AHEAD)
+        for (id in next) {
+            if (gen != g || offline() || !signedIn()) return
+            if (cachedFile(id) == null) { fetch(id, refusals = false); env.pause(WARM_PAUSE_MS) }
+        }
+        val (maxFiles, maxBytes) = env.cacheLimit()
+        val from = (next.lastOrNull()?.let { shown.indexOf(it) } ?: -1) + 1
+        for (id in shown.drop(from) + shown.take(from)) {
+            if (gen != g || offline() || !signedIn()) return
+            val (n, b) = cacheSize()
+            if (n >= (maxFiles * FILL_SHARE).toInt() || b >= (maxBytes * FILL_SHARE).toLong()) return
+            if (cachedFile(id) == null) { fetch(id, refusals = false); env.pause(WARM_PAUSE_MS) }
         }
     }
 
@@ -737,8 +869,8 @@ object Immich {
         "webp" -> "image/webp"; "png" -> "image/png"; "avif" -> "image/avif"; else -> "image/jpeg"
     }
 
-    /** Keeps the cache within [CACHE_FILES] pictures and [CACHE_BYTES]; the least recently shown go first. Old part files go too. */
-    fun trim(dir: File, maxFiles: Int = CACHE_FILES, maxBytes: Long = CACHE_BYTES) {
+    /** Keeps the cache within its size ([Env.cacheLimit]); the least recently shown go first. Old part files go too. */
+    fun trim(dir: File, maxFiles: Int = env.cacheLimit().first, maxBytes: Long = env.cacheLimit().second) {
         val now = env.now()
         dir.listFiles { f -> f.name.endsWith(".part") && now - f.lastModified() > 10 * 60_000L }?.forEach { it.delete() }
         val files = (dir.listFiles { f -> !f.name.endsWith(".part") } ?: return).sortedByDescending { it.lastModified() }

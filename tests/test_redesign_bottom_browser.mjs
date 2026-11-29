@@ -101,14 +101,23 @@ try {
     ok((await page.evaluate(() => document.getElementById("shelf-title").textContent)).indexOf("Continue watching") === 0, "the row says Continue watching");
     const grid = await box(page, "#grid"), card = await box(page, "#shelf .ncard"), head = await box(page, "#shelf-title");
     const tiles = await page.evaluate(() => document.querySelectorAll("#grid .app").length);
-    ok(grid && near(grid.left, MARGIN), "the dock's left edge is on the margin (" + (grid && grid.left) + ")");
+    const first = await box(page, "#grid .app");
+    ok(first && near(first.left, MARGIN), "the first app icon's left edge is on the margin (" + (first && first.left) + ")");
+    ok(await page.evaluate(() => { const cs = getComputedStyle(document.getElementById("grid"));
+      return cs.backgroundImage === "none" && /rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor) && cs.boxShadow === "none" && !/blur/.test(cs.backdropFilter || cs.webkitBackdropFilter || ""); }),
+      "the app row has no shared glass (no background, shadow or blur)");
     ok(card && near(card.left, MARGIN), "the first card's left edge is on the margin (" + (card && card.left) + ")");
     ok(head && near(head.left, MARGIN), "the heading starts on the margin (" + (head && head.left) + ")");
-    // as wide as its tiles: n icons of 120, gaps of 24, padding of 24 each side
-    const want = tiles * 120 + (tiles - 1) * 24 + 48;
-    ok(near(grid.width, want, 2), dock + " apps: the dock is as wide as its " + tiles + " tiles (" + grid.width + ", want " + want + ")");
+    // as wide as its tiles: n icons of 120 (never resized for how many there are), fixed gaps of 24, and 12 each
+    // side (--rd-row-inset) for a focused icon to grow into
+    const want = tiles * 120 + (tiles - 1) * 24 + 24;
+    ok(near(grid.width, want, 2), dock + " apps: the row is as wide as its " + tiles + " tiles (" + grid.width + ", want " + want + ")");
+    const sizes = await page.evaluate(() => [...document.querySelectorAll("#grid .app")].map((e) => Math.round(e.getBoundingClientRect().width)));
+    const gaps = await page.evaluate(() => { const r = [...document.querySelectorAll("#grid .app")].map((e) => e.getBoundingClientRect()); return r.slice(1).map((b, i) => Math.round(b.left - r[i].right)); });
+    ok(sizes.every((w) => w === 120), dock + " apps: every icon 120 wide (" + sizes.join() + ")");
+    ok(gaps.every((x) => x === 24), dock + " apps: every gap 24 (" + gaps.join() + ")");
     ok(Math.abs((grid.left + grid.right) / 2 - 960) > 40, "the dock is not centred (" + grid.left + " to " + grid.right + ")");
-    ok(grid.right <= 1920 - MARGIN + 1, "the dock ends inside the right margin");
+    ok(grid.right <= 1920 - MARGIN + 12 + 1, "the row ends inside the right margin");
     ok(await page.evaluate(() => getComputedStyle(document.getElementById("apps-section")).transform === "none"), "no centring transform on the dock");
     const shelf = await box(page, "#shelf-section");
     ok(shelf.bottom <= grid.top, "Continue watching sits above the dock (" + shelf.bottom + " / " + grid.top + ")");
@@ -158,7 +167,7 @@ try {
     const tiles = await page.evaluate(() => document.querySelectorAll("#grid .app").length);
     for (let k = 0; k < tiles; k++) {
       const r = await page.evaluate(() => { const g = document.getElementById("grid").getBoundingClientRect(), f = document.querySelector("#grid .app.focus").getBoundingClientRect(); return { gl: g.left, gr: g.right, fl: f.left, fr: f.right }; });
-      worst = Math.max(worst, Math.abs(r.gl - MARGIN));
+      worst = Math.max(worst, Math.abs(r.gl - (MARGIN - 12)));
       if (r.fl < r.gl - 1 || r.fr > r.gr + 1) all = false;
       await press(page, "ArrowRight", 300);
     }

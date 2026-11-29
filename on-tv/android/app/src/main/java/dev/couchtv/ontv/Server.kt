@@ -460,6 +460,11 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
             "POST /api/immich/album" -> try {
                 val st = Immich.choose(body(s).optString("id")); json(200, ok().put("immich", st))
             } catch (e: Immich.ImmichError) { json(e.status, err(e.message ?: "error")) }
+            // the photos the home shows next, in its order: fetched ahead (Immich.ahead)
+            "POST /api/immich/ahead" -> {
+                val a = body(s).optJSONArray("ids") ?: JSONArray()
+                Immich.ahead((0 until minOf(a.length(), 200)).map { a.optString(it) }); json(200, ok())
+            }
             "POST /api/immich/refresh" -> { Immich.refreshSoon(force = true); json(200, ok().put("immich", Immich.state())) }
             "POST /api/immich/off" -> { Immich.signOut(); Immich.Phone.stop(); HomeActivity.refresh(); json(200, ok().put("immich", Immich.state())) }
             // Plex, linked per person (Plex.kt, contract C3): the link with a PIN typed at plex.tv/link, its state, taking it off

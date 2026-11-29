@@ -680,8 +680,11 @@
         if (path.indexOf("/api/immich") === 0 && method === "GET" && path.split("?")[0] === "/api/immich") {
           if (!cfg.immich && !IMG.server) return resolve({ ok: true, immich: { signed_in: false, album: null, count: 0, sig: "" } });
           var vis = IMG.photos.filter(function (id) { return IMG.hidden.indexOf(id) < 0; });
-          return resolve({ ok: true, immich: { signed_in: true, user: "Sam", server: "https://photos.example", album: { id: "a1", name: "Summer" }, count: vis.length, hidden: IMG.hidden.length, sig: IMG.sig() } });
+          return resolve({ ok: true, immich: { signed_in: true, user: "Sam", server: "https://photos.example", album: { id: "a1", name: "Summer" }, count: vis.length, hidden: IMG.hidden.length, sig: IMG.sig(),
+            offline: /[?&]imoffline/.test(q), cached: Math.min(vis.length, 40), cached_mb: 18, cache_mb: 300 } });
         }
+        // the photos the home shows next (the app fetches them ahead); window.__imAhead keeps the last list for the tests
+        if (path.indexOf("/api/immich/ahead") === 0) { window.__imAhead = (body && body.ids) || []; return resolve({ ok: true }); }
         if (path.indexOf("/api/music") === 0) return resolve({ ok: true, music: arg("music") ? mockSong() : null });
         if (path.indexOf("/api/custom-cards") === 0) return resolve({ ok: true, cards: arg("cards") ? [
           { title: "Solar today", subtitle: "Roof panels", value: "18.4 kWh", app: "com.google.android.youtube.tv" },

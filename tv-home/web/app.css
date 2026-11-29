@@ -3080,8 +3080,6 @@ html.redesign {
   --rd-gap: 1.75rem;
   --rd-icon: 7.5rem;
   --rd-icon-gap: 1.5rem;
-  --rd-dock-pad: 1.5rem;
-  --rd-dock-radius: 2.25rem;
   --rd-card-radius: 1.375rem;
   --rd-ctl: 3.5rem;
   --rd-glass: rgba(20, 20, 24, 0.18);
@@ -3140,7 +3138,7 @@ html.redesign .scrim { display: none; }
    strength follows how light the photo's lower part is (app.js wallScrim, --rd-scrim-k 0.7 to 1), faded with
    the photo. frost.js draws the vertical gradient under the glass; the corners are never under a panel. */
 html.redesign .rd-scrim {
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 48%, rgba(0, 0, 0, 0.2) 66%, rgba(0, 0, 0, 0.48) 85%, rgba(0, 0, 0, 0.64) 100%);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 48%, rgba(0, 0, 0, 0.22) 66%, rgba(0, 0, 0, 0.52) 85%, rgba(0, 0, 0, 0.7) 100%);
   opacity: var(--rd-scrim-k, 0.85); transition: opacity 1600ms ease-in-out;
 }
 html.redesign .rd-scrim::before, html.redesign .rd-scrim::after { content: ""; position: absolute; top: 0; pointer-events: none; }
@@ -3273,7 +3271,12 @@ html.redesign.lighter #qbtns .qbtn.focus, html.redesign.lighter #people .person.
 html.redesign {
   --rd-cap-zone: calc(3 * var(--rd-caption));                     /* the strip under the dock for the captions */
   --rd-cap-line: calc(var(--rd-caption) * 4 / 3);
-  --rd-dock-h: calc(var(--rd-icon) + 2 * var(--rd-dock-pad));
+  --rd-row-inset: 0.75rem;                                         /* room at the sides for a focused icon to grow */
+  --rd-row-top: 0.75rem;                                           /* and above it */
+  --rd-row-bottom: 1.25rem;                                        /* the focused app's name under its icon */
+  --rd-icon-radius: 22.5%;
+  --rd-icon-shadow: 0 6px 16px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.24);
+  --rd-dock-h: calc(var(--rd-icon) + var(--rd-row-top) + var(--rd-row-bottom));
   --rd-dock-bottom: var(--rd-cap-zone);
   --rd-shelf-bottom: calc(var(--rd-dock-bottom) + var(--rd-dock-h) + var(--rd-gap));
   --rd-card-w: 26rem;                                              /* four cards fit beside each other at any size */
@@ -3349,17 +3352,19 @@ html.redesign .rd-card .nbar { height: 0.25rem; margin-top: 0.5rem; border-radiu
 html.redesign .rd-card .nbar i { display: block; height: 100%; border-radius: inherit; background: var(--rd-text); }
 html.redesign .rd-card .thumb.none { display: block; width: 100%; height: 100%; }
 
-/* ---- the dock: floating glass, its left edge on the margin, as wide as its tiles ---- */
+/* ---- the app row: no container, the first icon on the margin (the same edge as Continue watching), fixed
+   gaps, as wide as its apps and growing to the right; past the content area it slides (rdDockScroll) ---- */
 html.redesign.theme-night:not(.spotify-row) .home .apps {
-  top: auto; bottom: var(--rd-dock-bottom); left: var(--rd-margin); right: auto; transform: none;
-  max-width: calc(100vw - 2 * var(--rd-margin));
+  top: auto; bottom: var(--rd-dock-bottom); left: calc(var(--rd-margin) - var(--rd-row-inset)); right: auto; transform: none;
+  max-width: calc(100vw - 2 * var(--rd-margin) + 2 * var(--rd-row-inset));
   transition: opacity var(--rd-fade), transform 240ms var(--ease);
 }
-html.redesign.theme-night:not(.spotify-row) .home .grid {
-  box-sizing: border-box; max-width: 100%; padding: var(--rd-dock-pad); border-radius: var(--rd-dock-radius);
+html.redesign.theme-night:not(.spotify-row) .home .grid,
+html.redesign.theme-night:not(.spotify-row) .home .grid.fz {
+  box-sizing: border-box; max-width: 100%; justify-content: start;
+  padding: var(--rd-row-top) var(--rd-row-inset) var(--rd-row-bottom); border-radius: 0;
   column-gap: var(--rd-icon-gap); grid-column-gap: var(--rd-icon-gap); grid-auto-rows: var(--rd-icon);
-  background: var(--rd-glass); -webkit-backdrop-filter: var(--rd-filter); backdrop-filter: var(--rd-filter);
-  box-shadow: inset 0 0 0 1px var(--rd-glass-border), var(--rd-elev);
+  background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border: 0;
 }
 html.redesign.theme-night:not(.spotify-row).dock-banners .home .grid { grid-auto-rows: 7rem; }   /* banners keep their rows (slideDock) */
 html.redesign.theme-night:not(.spotify-row):not(.dock-banners) .home .app { width: var(--rd-icon); height: var(--rd-icon); }
@@ -3369,10 +3374,12 @@ html.redesign.theme-night:not(.spotify-row):not(.dock-mac) .home .app {
 html.redesign.theme-night:not(.spotify-row):not(.dock-mac) .home .app.focus {
   transform: translateX(var(--rd-dock-x, 0px)) scale(var(--rd-focus-scale));
 }
+/* each icon its own rounded square with a soft shadow under it; focus: the ring and a deeper lift, no neighbour moves */
+html.redesign.theme-night:not(.spotify-row):not(.dock-banners) .home .app .face { border-radius: var(--rd-icon-radius); }
+html.redesign.theme-night:not(.spotify-row) .home .app .face { box-shadow: var(--rd-icon-shadow); }
 html.redesign.theme-night:not(.spotify-row):not(.dock-mac) .home .app .face { transition: box-shadow var(--rd-ease); }
 html.redesign.theme-night:not(.spotify-row):not(.dock-mac) .home .app.focus .face { box-shadow: var(--rd-focus-ring), var(--rd-elev); }
-/* the focused app's name sits inside the dock's glass, in its bottom padding (--rd-dock-pad), so it never crosses the
-   dock's edge or reaches the captions under it */
+/* the focused app's name sits in the row's bottom room (--rd-row-bottom), clear of the captions under it */
 html.redesign.theme-night:not(.spotify-row):not(.dock-mac) .home .app .label {
   top: calc(100% + 0.0625rem); font-size: 0.9375rem; line-height: 1.125rem; font-weight: 500; text-shadow: var(--rd-shadow-text);
 }
@@ -3394,7 +3401,6 @@ html.redesign.old-engine.theme-night:not(.spotify-row) .home .app.end-row { marg
 /* right to left: the row and the dock start at the right margin */
 html.redesign[dir="rtl"].theme-night:not(.spotify-row) .home .apps { left: auto; right: var(--rd-margin); }
 /* frost.js: its once-drawn glass picture under the panel's own tint, as on the Night look */
-html.redesign.frost.theme-night:not(.spotify-row) .home .grid.fz,
 html.redesign.frost.theme-night:not(.spotify-row) .home .ncard.rd-card.fz {
   -webkit-backdrop-filter: none; backdrop-filter: none; background-color: transparent;
   background-image: linear-gradient(var(--ft), var(--ft)), var(--fz); background-size: 100% 100%; background-repeat: no-repeat;
@@ -3402,7 +3408,7 @@ html.redesign.frost.theme-night:not(.spotify-row) .home .ncard.rd-card.fz {
 /* Lighter home: the ring alone, no soft shadow to draw */
 html.redesign.lighter.theme-night:not(.spotify-row):not(.dock-mac) .home .app.focus .face,
 html.redesign.lighter.theme-night:not(.spotify-row) .home .ncard.rd-card.focus { box-shadow: var(--rd-focus-ring); }
-html.redesign.lighter.theme-night:not(.spotify-row) .home .grid { box-shadow: inset 0 0 0 1px var(--rd-glass-border); }
+html.redesign.lighter.theme-night:not(.spotify-row) .home .app .face { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); }
 
 /* ---- the photo captions (layer 4): under the dock, each under its own photo ---- */
 html.redesign .photo-meta {

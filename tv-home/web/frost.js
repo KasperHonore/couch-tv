@@ -17,7 +17,9 @@
   // The dock and the Keep watching cards (the owner approved the cards on 28 Nov 2026): on an Android
   // TV 12 emulator (WebView 91) that takes the focus moving along the dock from 41 to 52 frames a second. The glass itself
   // matches; the small app logos on the cards are vectors (app-logos.js), so they stay sharp.
-  var PANELS = "#grid, #shelf .ncard";
+  // the new layout's app row has no glass (only the cards do)
+  var PANELS_ALL = "#grid, #shelf .ncard", PANELS_CARDS = "#shelf .ncard";
+  function panelSel() { return root.classList.contains("redesign") ? PANELS_CARDS : PANELS_ALL; }
   var gen = 0, timer = 0, drawn = [], fading = false, panels = 0;
 
   // Off where the live blur must stay: not the Night look, or something under the glass moves or is not drawn here
@@ -188,7 +190,7 @@
       var sc = document.querySelector("#scenes .scene.on");
       if (!sc) { root.classList.remove("frost"); return; }
       root.classList.remove("frost");   // read each panel's own glass and tint
-      var els = [].slice.call(document.querySelectorAll(PANELS)), jobs = [];
+      var els = [].slice.call(document.querySelectorAll(panelSel())), jobs = [];
       panels = els.length;
       // a design's own background or depth picture is under every panel: the live blur
       if ([].some.call(document.querySelectorAll("#cd-bg, #cd-depth"), function (e) { return e.offsetWidth && getComputedStyle(e).display !== "none"; })) { els.forEach(clear); return; }
@@ -240,7 +242,7 @@
       var r = boxOf(d.el);
       if (!r || Math.abs(r.left - d.r.left) > 0.5 || Math.abs(r.top - d.r.top) > 0.5 || Math.abs(r.width - d.r.width) > 0.5 || Math.abs(r.height - d.r.height) > 0.5) return true;
     }
-    return document.querySelectorAll(PANELS).length !== panels;
+    return document.querySelectorAll(panelSel()).length !== panels;
   }
 
   function start() {
@@ -274,7 +276,7 @@
       .observe(shelf, { subtree: true, childList: true, attributes: true, attributeFilter: ["style"] });
     if (window.ResizeObserver) {
       var ro = new ResizeObserver(function () { soon(); }), seen = [];
-      var watch = function () { [].forEach.call(document.querySelectorAll(PANELS), function (el) { if (seen.indexOf(el) < 0) { seen.push(el); ro.observe(el); } }); };
+      var watch = function () { [].forEach.call(document.querySelectorAll(panelSel()), function (el) { if (seen.indexOf(el) < 0) { seen.push(el); ro.observe(el); } }); };
       watch();
       new MutationObserver(watch).observe(document.body, { childList: true, subtree: true });
     }
