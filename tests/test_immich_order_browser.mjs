@@ -122,6 +122,38 @@ try {
     ok(await ph.evaluate(() => document.getElementById("use-albums").disabled), "nothing ticked: the button waits");
     await ph.close();
   }
+  // ---- the caption: the album and who added the photo, when switched on (newest first: Copenhagen, by Sam, first)
+  {
+    const c2 = await b.newContext({ viewport: { width: 1920, height: 1080 } });
+    const page = await c2.newPage();
+    await page.route("http://tvos.invalid/**", (r) => r.fulfill({ status: 404, body: "" }));
+    await page.route("http://tvos.invalid/immich/**", (r) => r.fulfill({ status: 200, contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#456"/></svg>' }));
+    const go = async (st) => {
+      await page.goto(BASE + "?mock=1&reset=1");
+      await page.evaluate((x) => { localStorage.clear(); localStorage.setItem("mock:tvhome.settings", JSON.stringify({ s: x, updated: Date.now(), pending: true })); }, st);
+      await page.goto(BASE + "?mock=1&ontv=1&immich=pairs&dockclassic=0");
+      await page.waitForFunction(() => window.tv && document.querySelectorAll("#grid .app").length > 2);
+      await page.waitForTimeout(2500);
+      return page.evaluate(() => (document.getElementById("photo-meta") || {}).textContent || "");
+    };
+    let cap = await go({ photo_order: "newest", photo_pairs: false });
+    ok(/Copenhagen/.test(cap) && !/Summer/.test(cap) && !/Sam/.test(cap), "off by default: place and date only (" + cap + ")");
+    cap = await go({ photo_order: "newest", photo_pairs: false, photo_cap_album: true, photo_cap_by: true });
+    ok(/Copenhagen/.test(cap) && /Summer/.test(cap) && /Added by Sam/.test(cap), "switched on: the album and who added it (" + cap + ")");
+    await page.evaluate(() => window.tv.settingsKey()); await page.waitForTimeout(300);
+    if (!(await page.evaluate(() => document.getElementById("settings").classList.contains("on")))) await press(page, "Enter", 400);
+    for (let k = 0; k < 20; k++) { const f = await page.evaluate(() => ((document.querySelector("#set-secs .ssec.focus") || {}).textContent || "").trim()); if (f === "Backgrounds") break; await press(page, "ArrowDown", 120); }
+    await press(page, "ArrowRight", 600);
+    ok(await toRow(page, "Album in the caption"), "Backgrounds: Album in the caption");
+    ok(await toRow(page, "Who added it, in the caption"), "Backgrounds: Who added it, in the caption");
+    await press(page, "Enter", 400);
+    cap = await page.evaluate(() => (document.getElementById("photo-meta") || {}).textContent || "");
+    await page.waitForTimeout(600);
+    cap = await page.evaluate(() => (document.getElementById("photo-meta") || {}).textContent || "");
+    ok(/Summer/.test(cap) && !/Added by/.test(cap), "switched off again: the name goes (" + cap + ")");
+    await c2.close();
+  }
 } catch (e) { fails++; console.log("FAIL " + (e && e.stack || e)); }
 await b.close(); server.close();
 if (fails) { console.log(fails + " failed, " + n + " passed"); process.exit(1); }

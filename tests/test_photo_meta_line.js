@@ -14,7 +14,8 @@ function part(from, to) {
   assert(a >= 0 && b > a, 'app.js has ' + from.trim());
   return source.slice(a, b);
 }
-const context = { window: { I18N: { locale: () => 'en-GB' } }, I18N: { locale: () => 'en-GB' }, Object, String, Date, isNaN, IM_META: {} };
+const context = { window: { I18N: { locale: () => 'en-GB' } }, I18N: { locale: () => 'en-GB' }, Object, String, Date, isNaN, IM_META: {},
+  PHOTO_CAP_ALBUM: false, PHOTO_CAP_BY: false, t: (k, v) => k === 'cap_by' ? 'Added by ' + v.name : k };
 context.window.I18N = context.I18N;
 vm.createContext(context);
 vm.runInContext(part('  function portraitMeta(m) {', '  // the built-in scenes, your own'), context);
@@ -48,6 +49,14 @@ assert(!/55\.67|12\.56/.test(photoLine({ city: 'Copenhagen', country: 'Denmark',
 context.IM_META = { abc: { country: 'Italy' } };
 assert.strictEqual(context.photoMetaOf({ immich: true, imId: 'abc' }).country, 'Italy');
 assert.strictEqual(context.photoMetaOf({ id: 'night' }), null);
+
+// the album and who added it, only when switched on (Home settings, Backgrounds)
+const withBy = { city: 'Aarhus', country: 'Denmark', date: '2023-07-14T16:32:10.000Z', tz: 'Europe/Copenhagen', album: 'Summer', by: 'Lene' };
+assert.ok(!/Summer|Lene/.test(context.photoLine(withBy)), 'off: place and date only');
+context.PHOTO_CAP_ALBUM = true; context.PHOTO_CAP_BY = true;
+assert.ok(/ · Summer · Added by Lene$/.test(context.photoLine(withBy)), 'on: the album, then who added it: ' + context.photoLine(withBy));
+assert.ok(!/Added by/.test(context.photoLine({ city: 'Aarhus', album: 'Summer' })), 'no name known: nothing about it');
+context.PHOTO_CAP_ALBUM = false; context.PHOTO_CAP_BY = false;
 
 // portrait: from the size as shown. The app (Immich.metaOf) already turned w and h by the EXIF orientation,
 // so the page never turns them again (turning twice made every upright phone photo look wide: no pairs)

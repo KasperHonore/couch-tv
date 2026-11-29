@@ -532,6 +532,29 @@ class ImmichFlowTest {
         assertEquals(listOf(p1, p2), Immich.photoIds())
     }
 
+    @Test fun eachPhotoSaysWhoAddedIt() {
+        linked()
+        net.on("GET /api/albums", 200, JSONArray().put(JSONObject().put("id", album2).put("albumName", "Winter")).toString())
+        net.on("GET /api/albums/$album2", 200, JSONObject().put("id", album2)
+            .put("owner", JSONObject().put("id", "u1").put("name", "Kasper").put("email", "k@example.org"))
+            .put("albumUsers", JSONArray().put(JSONObject().put("user", JSONObject().put("id", "u2").put("name", "").put("email", "lene@example.org")))).toString())
+        net.on("POST /api/search/metadata", 200, JSONObject().put("assets", JSONObject().put("items", JSONArray()
+            .put(JSONObject().put("id", p1).put("type", "IMAGE").put("ownerId", "u1"))
+            .put(JSONObject().put("id", p2).put("type", "IMAGE").put("ownerId", "u2"))
+            .put(JSONObject().put("id", p3).put("type", "IMAGE").put("ownerId", "u9"))).put("nextPage", JSONObject.NULL)).toString())
+        Immich.choose(album2)
+        val meta = JSONObject(env.files["immich-meta.json"]!!)
+        assertEquals("Kasper", meta.getJSONObject(p1).getString("by"))
+        assertEquals("no name: the start of the email, never the whole address", "lene", meta.getJSONObject(p2).getString("by"))
+        assertFalse("someone not in the album: no name", meta.getJSONObject(p3).has("by"))
+        assertFalse(meta.toString().contains("@"))
+    }
+
+    @Test fun theAlbumsPeopleAreReadFromEitherImmich() {
+        val old = JSONObject().put("owner", JSONObject().put("id", "a").put("name", "Ann")).put("sharedUsers", JSONArray().put(JSONObject().put("id", "b").put("name", "Bo")))
+        assertEquals(mapOf("a" to "Ann", "b" to "Bo"), Immich.albumUsers(old))
+    }
+
     @Test fun aTvWithOneAlbumFromBeforeKeepsIt() {
         linked()
         assertEquals(listOf(Immich.Album(album1, "Summer")), Immich.chosenAlbums())

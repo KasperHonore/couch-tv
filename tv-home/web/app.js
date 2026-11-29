@@ -1137,6 +1137,8 @@
     IM_META = IMMICH_SRC && CFG.immich.meta && typeof CFG.immich.meta === "object" ? CFG.immich.meta : {};
     PHOTO_META_LINE = typeof ST.photo_meta_line === "boolean" ? ST.photo_meta_line : HOME.photo_meta_line !== false;
     PHOTO_PAIRS = typeof ST.photo_pairs === "boolean" ? ST.photo_pairs : HOME.photo_pairs !== false;
+    PHOTO_CAP_ALBUM = typeof ST.photo_cap_album === "boolean" ? ST.photo_cap_album : HOME.photo_cap_album === true;
+    PHOTO_CAP_BY = typeof ST.photo_cap_by === "boolean" ? ST.photo_cap_by : HOME.photo_cap_by === true;
     PHOTO_ORDER = PHOTO_ORDERS.indexOf(ST.photo_order) >= 0 ? ST.photo_order : PHOTO_ORDERS.indexOf(HOME.photo_order) >= 0 ? HOME.photo_order : "shuffle";
     SCENE_MS = Math.max(5, parseInt(ST.scene_seconds || HOME.scene_seconds, 10) || 20) * 1000;
     sceneLibNow();
@@ -1625,6 +1627,8 @@
   var IMMICH = null, IMMICH_SRC = null, IMMICH_SHOW = 60, IMMICH_FRESH_MS = 4 * 3600000, IMMICH_AT = Date.now(), IMMICH_CHECKING = false;
   // meta: what Immich knows about each photo, by its id (place, date, camera; contract C4), any part may be missing
   var IM_META = {}, PHOTO_META_LINE = true;
+  // the caption may also name the album and who added the photo (Home settings, Backgrounds; both off unless set)
+  var PHOTO_CAP_ALBUM = false, PHOTO_CAP_BY = false;
   // Two photos side by side (Home settings, Backgrounds; home.photo_pairs, on unless false): a photo narrower than
   // PAIR_ASPECT (width over height, after the EXIF turn) does not fill a 16:9 screen, so it shares the scene with
   // the next such photo in the shuffled list, each filling its half (app.css .scene.pair). Wide photos, photos
@@ -1976,7 +1980,12 @@
     if (m.tz) { try { return d.toLocaleDateString(loc, Object.assign({ timeZone: String(m.tz) }, o)); } catch (e) {} }
     try { return d.toLocaleDateString(loc, o); } catch (e) { return d.toDateString(); }
   }
-  function photoLine(m) { return [photoPlace(m), photoDate(m)].filter(function (x) { return !!x; }).join(" · "); }
+  function photoLine(m) {
+    var parts = [photoPlace(m), photoDate(m)];
+    if (m && PHOTO_CAP_ALBUM && m.album) parts.push(String(m.album));
+    if (m && PHOTO_CAP_BY && m.by) parts.push(t("cap_by", { name: String(m.by) }));
+    return parts.filter(function (x) { return !!x; }).join(" · ");
+  }
   // Two photos side by side: "left  ·  right" (the wider gap keeps the two apart). Too long for the line, each
   // keeps only its first place name and its year: "Copenhagen · 2023  ·  Italy". A side with nothing is left out.
   var PAIR_LINE_MAX = 64, PAIR_SEP = "  ·  ";
@@ -5210,6 +5219,7 @@
     }
     if (IMMICH && IMMICH.album) rows.push([t("pi_album"), m.album || IMMICH.album]);
     else if (m.album) rows.push([t("pi_album"), m.album]);
+    if (m.by) rows.push([t("pi_by"), String(m.by)]);
     if (piCamera(m)) rows.push([t("pi_camera"), piCamera(m)]);
     if (m.lens) rows.push([t("pi_lens"), String(m.lens)]);
     if (piSize(m)) rows.push([t("pi_size"), piSize(m)]);
@@ -8538,6 +8548,13 @@
       if (on) rows.push({ kind: "toggle", key: "bg-meta-line", label: t("bg_meta_line"), sub: t("bg_meta_line_sub"), value: PHOTO_META_LINE ? t("on") : t("off"), act: function () {
         PHOTO_META_LINE = !PHOTO_META_LINE; ST.photo_meta_line = PHOTO_META_LINE; saveSettings();
         photoMetaLine();
+      } });
+      // the album, and who added the photo, in the caption too
+      if (on) rows.push({ kind: "toggle", key: "bg-cap-album", label: t("bg_cap_album"), sub: t("bg_cap_album_sub"), value: PHOTO_CAP_ALBUM ? t("on") : t("off"), act: function () {
+        PHOTO_CAP_ALBUM = !PHOTO_CAP_ALBUM; ST.photo_cap_album = PHOTO_CAP_ALBUM; saveSettings(); photoMetaLine();
+      } });
+      if (on) rows.push({ kind: "toggle", key: "bg-cap-by", label: t("bg_cap_by"), sub: t("bg_cap_by_sub"), value: PHOTO_CAP_BY ? t("on") : t("off"), act: function () {
+        PHOTO_CAP_BY = !PHOTO_CAP_BY; ST.photo_cap_by = PHOTO_CAP_BY; saveSettings(); photoMetaLine();
       } });
       // two narrow photos share a scene (on unless switched off here or home.photo_pairs is false)
       if (on) rows.push({ kind: "toggle", key: "bg-pairs", label: t("bg_pairs"), sub: t("bg_pairs_sub"), value: PHOTO_PAIRS ? t("on") : t("off"), act: function () {

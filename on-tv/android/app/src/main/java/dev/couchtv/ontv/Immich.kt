@@ -617,6 +617,7 @@ object Immich {
     private fun photosOf(album: String, albumName: String, cap: Int = MAX_PHOTOS): Pair<List<String>, JSONObject> {
         if (env.str(K_VERSION) == null) instance()?.let { fetchVersion(it) }?.let { env.putStr(K_VERSION, it) }
         val version = env.str(K_VERSION)
+        val users = albumPeople(album)
         val out = LinkedHashSet<String>()
         val meta = JSONObject()
         var page = 1
@@ -626,7 +627,7 @@ object Immich {
             if (code !in 200..299) throw Refused(code, text)
             val j = JSONObject(text)
             val (ids, next) = searchPage(j)
-            val m = searchMeta(j, albumName)
+            val m = searchMeta(j, albumName, users)
             ids.forEach { if (out.size < cap && out.add(it)) m[it]?.let { x -> meta.put(it, x) } }
             if (next == null || next <= page) break
             page = next
@@ -651,17 +652,42 @@ object Immich {
     }
 
     /** What the page may know about each photo on one search page (contract C4). Pure, for ImmichTest. */
-    fun searchMeta(j: JSONObject, albumName: String?): Map<String, JSONObject> {
+    fun searchMeta(j: JSONObject, albumName: String?, users: Map<String, String> = emptyMap()): Map<String, JSONObject> {
         val a = j.optJSONObject("assets") ?: return emptyMap()
-        return items(a).associate { it.optString("id") to metaOf(it, albumName) }
+        return items(a).associate { it.optString("id") to metaOf(it, albumName, users) }
+    }
+
+    /**
+     * The people of an album by their Immich user id: its owner and the ones it is shared with (GET /api/albums/<id>,
+     * which album.read allows), so a photo can say who added it (its ownerId). Names only. Nothing when Immich does
+     * not say: the photos still come, without the name.
+     */
+    private fun albumPeople(album: String): Map<String, String> = try {
+        val (code, text) = call("GET", "/api/albums/$album?withoutAssets=true")
+        if (code in 200..299) albumUsers(JSONObject(text)) else emptyMap()
+    } catch (e: Exception) { emptyMap() }
+
+    /** An album's owner and shared users as id to name (albumUsers on Immich 1.105 and newer, sharedUsers before). Pure, for ImmichTest. */
+    fun albumUsers(album: JSONObject): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        fun add(u: JSONObject?) {
+            val id = u?.optString("id")?.takeIf { it.isNotEmpty() } ?: return
+            val name = u.optString("name").trim().ifEmpty { u.optString("email").substringBefore('@').trim() }.take(60)
+            if (name.isNotEmpty()) out.putIfAbsent(id, name)
+        }
+        add(album.optJSONObject("owner"))
+        album.optJSONArray("albumUsers")?.let { a -> for (i in 0 until a.length()) add(a.optJSONObject(i)?.optJSONObject("user")) }
+        album.optJSONArray("sharedUsers")?.let { a -> for (i in 0 until a.length()) add(a.optJSONObject(i)) }
+        return out
     }
 
     /**
      * One asset's place, date and camera from its EXIF, with every missing part left out: city, state, country,
      * date (dateTimeOriginal, else the file's date), tz, w and h as the photo is shown (turned by orientation 5 to 8),
-     * orientation, make, model, lens and the album's name. Never the GPS position. Pure, for ImmichTest.
+     * orientation, make, model, lens, the album's name and who added it ("by": the name of the asset's owner, from
+     * [users]). Never the GPS position. Pure, for ImmichTest.
      */
-    fun metaOf(asset: JSONObject, albumName: String?): JSONObject {
+    fun metaOf(asset: JSONObject, albumName: String?, users: Map<String, String> = emptyMap()): JSONObject {
         val ex = asset.optJSONObject("exifInfo")
         val o = JSONObject()
         fun s(src: JSONObject?, k: String): String? = src?.takeIf { it.has(k) && !it.isNull(k) }?.optString(k)?.trim()?.takeIf { it.isNotEmpty() }?.take(80)
@@ -681,6 +707,8 @@ object Immich {
         s(ex, "model")?.let { o.put("model", it) }
         s(ex, "lensModel")?.let { o.put("lens", it) }
         albumName?.trim()?.takeIf { it.isNotEmpty() }?.let { o.put("album", it.take(80)) }
+        (users[asset.optString("ownerId")] ?: asset.optJSONObject("owner")?.optString("name")?.trim()?.takeIf { it.isNotEmpty() })
+            ?.let { o.put("by", it.take(60)) }
         return o
     }
 

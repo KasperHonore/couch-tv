@@ -226,7 +226,7 @@
       "cccccccc-0000-4000-8000-000000000007"];
     IMG.meta = {
       "aaaaaaaa-0000-4000-8000-000000000001": { city: "Copenhagen", country: "Denmark", date: "2023-07-14T16:32:10.000Z", tz: "Europe/Copenhagen",
-        w: 3024, h: 4032, orientation: "6", make: "Apple", model: "iPhone 14 Pro", album: "Summer" },
+        w: 3024, h: 4032, orientation: "6", make: "Apple", model: "iPhone 14 Pro", album: "Summer", by: "Sam" },
       "aaaaaaaa-0000-4000-8000-000000000002": { country: "Italy", date: "2022-05-02T10:00:00.000Z", w: 3000, h: 4000, orientation: "1", make: "Canon", model: "Canon EOS R6" },
       "aaaaaaaa-0000-4000-8000-000000000003": { city: "Aarhus", country: "Denmark", w: 2000, h: 2000 },
       "aaaaaaaa-0000-4000-8000-000000000004": { date: "2021-12-24T19:05:00.000Z", w: 3000, h: 4000, orientation: "8" },
