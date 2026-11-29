@@ -117,8 +117,12 @@ class App : Application() {
         fun homeEnabled(c: Context) = c.packageManager.getComponentEnabledSetting(ComponentName(c, "${c.packageName}.HomeAlias")) ==
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
-        fun setHomeEnabled(c: Context, on: Boolean) = c.packageManager.setComponentEnabledSetting(ComponentName(c, "${c.packageName}.HomeAlias"),
-            if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        fun setHomeEnabled(c: Context, on: Boolean) {
+            // family fork (#2): with the Google home off, Couch TV is the TV's only home, so it stays on until the Google home is back
+            if (!on && runCatching { GoogleHome.isOff(c) }.getOrDefault(false)) { Log.w("couchtv", "home kept on: the Google home is off"); return }
+            c.packageManager.setComponentEnabledSetting(ComponentName(c, "${c.packageName}.HomeAlias"),
+                if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        }
     }
 }
 
@@ -168,6 +172,8 @@ class BridgeService : Service() {
      * If ADB is not connected yet, the next start tries again.
      */
     private fun reenableStockHome() {
+        // family fork (#2): the Google home was switched off on purpose (GoogleHome.kt), so it stays off
+        if (Store.bool(GoogleHomeRules.KEY)) { Log.i("couchtv", "stock home left off: Google home off is on (GoogleHome.kt)"); return }
         if (Store.bool("stock_home_reenabled") || !Adb.connected) return
         runCatching {
             val off = Adb.shell("pm list packages -d", 10_000).lines().map { it.removePrefix("package:").trim() }

@@ -117,6 +117,8 @@ class HomeActivity : Activity() {
             addJavascriptInterface(Update.Page(this@HomeActivity, this, base), "TVUP")
             // Home settings, About, Make Home open Couch TV (HomeKey.kt)
             addJavascriptInterface(HomeKey.Page(this@HomeActivity, this, base), "TVHK")
+            // family fork (#2): Home settings, About, Switch the Google home off and its undo (GoogleHome.kt)
+            addJavascriptInterface(GoogleHome.Page(this@HomeActivity, this, base), "TVGH")
             // Play: no Ask AI, so no Ask sheet and the Ask AI widget says so (PlayPage.kt, ask.js)
             if (!PlayRules.askAi(BuildConfig.FLAVOR)) addJavascriptInterface(PlayPage(), "TVPLAY")
             webViewClient = object : WebViewClient() {

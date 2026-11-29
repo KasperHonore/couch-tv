@@ -24,6 +24,8 @@ import dev.couchtv.ontv.SetupSettings.Strip
 class SettingsScreen(private val look: SetupLook, private val on: Actions) {
     interface Actions {
         fun newCode(); fun forgetPhones(); fun keys(); fun undo(); fun accessibility()
+        /** family fork (#2): Undo Couch TV's Google home button (GoogleHome.kt) */
+        fun googleHome() {}
     }
 
     private val c = look.c
@@ -44,6 +46,9 @@ class SettingsScreen(private val look: SetupLook, private val on: Actions) {
     lateinit var undoButton: TextView; private set
     val helpQr = ImageView(c)
     private lateinit var watchRow: View
+    private lateinit var googleRow: View
+    private lateinit var googleText: TextView
+    lateinit var googleButton: TextView; private set
 
     init {
         root = FrameLayout(c).apply { setBackgroundColor(SetupLook.WALL); clipChildren = false }
@@ -92,6 +97,13 @@ class SettingsScreen(private val look: SetupLook, private val on: Actions) {
         stripButton.visibility = if (s == Strip.STEPS) View.VISIBLE else View.GONE
     }
     fun setWatchLine(show: Boolean) { watchRow.visibility = if (show) View.VISIBLE else View.GONE }
+    /** family fork (#2): the Google home block under Undo Couch TV. view hidden: none; an empty button: no button (busy). */
+    fun setGoogleHome(view: String, words: String, button: String) {
+        googleRow.visibility = if (view == "hidden") View.GONE else View.VISIBLE
+        googleText.text = words
+        googleButton.text = button
+        googleButton.visibility = if (button.isEmpty()) View.GONE else View.VISIBLE
+    }
 
     // ------------------------------------------------------------------------------------------- parts
 
@@ -211,6 +223,16 @@ class SettingsScreen(private val look: SetupLook, private val on: Actions) {
         undoButton = look.pill(SetupWords.UNDO_ITEM, SetupLook.Kind.INK) { on.undo() }
         addView(look.actions(undoButton))
         addView(look.line(SetupWords.UNDO_NOTE, 15f, SetupLook.INK_3), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = look.px(18) })
+        // family fork (#2): Switch the Google home off, or back on, where GoogleHome offers it
+        googleRow = column().apply {
+            addView(look.line(GoogleHomeRules.TITLE, 17f, SetupLook.INK))
+            googleText = look.line("", 14f, SetupLook.INK_3)
+            addView(googleText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = look.px(4) })
+            googleButton = look.pill(GoogleHomeRules.OFF_BUTTON, SetupLook.Kind.GHOST, small = true) { on.googleHome() }
+            addView(look.actions(googleButton).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = look.px(8) })
+            visibility = View.GONE
+        }
+        addView(googleRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = look.px(18) })
     }
 
     private fun helpPanel() = column().apply {

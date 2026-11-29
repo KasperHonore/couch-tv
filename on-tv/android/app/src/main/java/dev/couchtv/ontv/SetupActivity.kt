@@ -136,6 +136,7 @@ class SetupActivity : Activity() {
             override fun undo() { show(SetupSteps.Screen.UNDO_CONFIRM) }
             // Play: the Home button watch disclosure first (DisclosureActivity); other builds: Android's settings
             override fun accessibility() { DisclosureActivity.openAccessibility(this@SetupActivity) }
+            override fun googleHome() { googleHomePressed() }
         })
         settings.helpQr.setImageBitmap(SettingsScreen.helpQr())
         val first = SetupSteps.firstScreen(Store.str(SetupSteps.DONE_KEY) == "1", Auth.phoneCount(), homeIsOn())
@@ -172,7 +173,7 @@ class SetupActivity : Activity() {
             SetupSteps.Screen.KEYS_DONE -> step = buildKeysDone()
             SetupSteps.Screen.UNDO_CONFIRM -> step = screens.step(0, SetupWords.UNDO_CONFIRM_TITLE, SetupWords.UNDO_CONFIRM_LINE, SetupWords.UNDO_KEEP,
                 { show(SetupSteps.Screen.SETTINGS, SetupSettings.Item.UNDO) }, primaryKind = SetupLook.Kind.GHOST,
-                second = SetupWords.UNDO_ITEM, secondKind = SetupLook.Kind.INK, onSecond = { undoCouchTv(); show(SetupSteps.Screen.UNDO_DONE) })
+                second = SetupWords.UNDO_ITEM, secondKind = SetupLook.Kind.INK, onSecond = { undoPressed() })
             SetupSteps.Screen.UNDO_DONE -> step = screens.step(0, SetupWords.UNDO_DONE_TITLE, SetupWords.UNDO_DONE_LINE, SetupWords.NOT_NOW,
                 { finish() }, primaryKind = SetupLook.Kind.GHOST,
                 second = SetupWords.UNDO_REMOVE, secondKind = SetupLook.Kind.INK, onSecond = { removeMe() })
@@ -317,6 +318,28 @@ class SetupActivity : Activity() {
         Store.putStr(SetupSteps.DONE_KEY, null)
         android.util.Log.i("couchtv.setup", "undo couch tv: home off, watch off")
     }
+    /**
+     * Undo Couch TV. Family fork (#2): with the Google home off, Couch TV is the TV's only home, so the Google home
+     * comes back on first; if it does not, nothing else changes and Settings, Undo Couch TV says why.
+     */
+    private fun undoPressed() {
+        if (!GoogleHome.isOff(this)) { undoCouchTv(); show(SetupSteps.Screen.UNDO_DONE); return }
+        GoogleHome.switchOn(this) { ok ->
+            if (isFinishing || isDestroyed) return@switchOn
+            if (ok) { undoCouchTv(); show(SetupSteps.Screen.UNDO_DONE) } else show(SetupSteps.Screen.SETTINGS, SetupSettings.Item.UNDO)
+        }
+    }
+
+    /** Family fork (#2): Switch the Google home off takes a second press; back on is one press. */
+    private var googleConfirm = false
+    private fun googleHomePressed() {
+        when (GoogleHome.view(this)) {
+            "ready" -> if (!googleConfirm) googleConfirm = true else { googleConfirm = false; GoogleHome.switchOff(this) }
+            "off" -> GoogleHome.switchOn(this)
+        }
+        refresh()
+    }
+
     private fun watchOutOfList() = runCatching {
         val cur = Settings.Secure.getString(contentResolver, "enabled_accessibility_services")
         Settings.Secure.putString(contentResolver, "enabled_accessibility_services", HomeKeyRules.withoutWatch(cur, packageName))
@@ -526,5 +549,11 @@ class SetupActivity : Activity() {
         settings.setStrip(SetupSettings.keyStrip(Adb.connected, fireBlocked))
         settings.setWatchLine(SetupSettings.showWatchLine(Variant.hasWatch,
             HomeKeyRules.watching(WatchService.connected, FireHome.isFireTv, android.os.Build.VERSION.SDK_INT, FireHome.usageAllowed)))
+        // family fork (#2): the Google home under Undo Couch TV
+        val gh = GoogleHome.state(this)
+        val ghView = gh.optString("view")
+        if (ghView != "ready") googleConfirm = false
+        settings.setGoogleHome(ghView, gh.optString("error_words").ifEmpty { gh.optString("words") },
+            if (ghView == "ready" && googleConfirm) GoogleHomeRules.CONFIRM_BUTTON else gh.optString("button"))
     }
 }

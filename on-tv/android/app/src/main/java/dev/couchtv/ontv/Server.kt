@@ -373,6 +373,21 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
                     throw ApiError(415, "send JSON (Content-Type: application/json)")
                 HomeKey.start(ctx); json(200, ok(JSONObject(HomeKey.state(ctx))))
             }
+            // family fork (#2): Google home off (GoogleHome.kt). off true switches launcherx and setupwraith off,
+            // false back on. Nothing in the request names a package: only those two, only where it is offered.
+            "GET /api/googlehome" -> json(200, ok(GoogleHome.state(ctx)))
+            "POST /api/googlehome" -> {
+                if (s.headers["content-type"]?.substringBefore(';')?.trim()?.lowercase() != "application/json")
+                    throw ApiError(415, "send JSON (Content-Type: application/json)")
+                val off = body(s).opt("off") as? Boolean ?: throw ApiError(400, "off (true or false) is required")
+                if (GoogleHome.working) throw ApiError(409, "busy: wait a moment and try again")
+                if (off) {
+                    if (GoogleHome.view(ctx) != "ready") throw ApiError(409, "not offered on this TV now: it needs a Google TV, the Home button version, Couch TV as the home and its link to the TV")
+                    GoogleHome.switchOff(ctx)
+                } else GoogleHome.switchOn(ctx)
+                Log.i(TAG, "google home ${if (off) "off" else "on"} asked over the API from ${s.remoteIpAddress}")
+                json(200, ok(GoogleHome.state(ctx)))
+            }
             // Step-by-step handshake with every packet logged (tag couchtv.adb, "diag:"). See AdbDiag.
             "POST /api/adb/diag" -> {
                 val b = body(s)
@@ -397,6 +412,8 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
                 if (s.headers["content-type"]?.substringBefore(';')?.trim()?.lowercase() != "application/json")
                     throw ApiError(415, "send JSON (Content-Type: application/json)")
                 val on = body(s).opt("on") as? Boolean ?: throw ApiError(400, "on (true or false) is required")
+                // family fork (#2): with the Google home off, Couch TV is the only home and stays on
+                if (!on && GoogleHome.isOff(ctx)) throw ApiError(409, "the Google home is off, so Couch TV stays the home: switch the Google home back on first (POST /api/googlehome)")
                 if (on != App.homeEnabled(App.instance)) {
                     val now = System.currentTimeMillis()
                     if (now - lastHomeChange < 2_000) throw ApiError(429, "too soon: wait a moment and try again")

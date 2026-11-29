@@ -10280,7 +10280,7 @@
     else if (hs === "google_tv") homeRows.push(info("make-home", t("home_row"), "", t("home_google_tv")));
     var u = updRead();
     if (u && u.supported) homeRows.push({ kind: "action", key: "upd-about", label: UPD_ROW, sub: updLine(u), act: openUpdate });
-    homeRows = homeRows.concat(hkRows());
+    homeRows = homeRows.concat(hkRows()).concat(ghRows());
     return homeRows.concat([
       info("ver", t("about_version"), ver || t("about_web")),
       info("code", t("about_code"), REPO_URL),
@@ -10914,6 +10914,23 @@
     var rows = [info("hk", t("hk_row"), "", (err ? err + " " : "") + t(h.fire_blocked ? "hk_steps_fire" : "hk_steps"))];
     if (h.help_url && window.TVQR) rows.push({ kind: "qr", key: "hk-qr", url: h.help_url, label: t("hk_qr") });
     return rows;
+  }
+
+  // ---- Google home off (family fork #2: the on-TV app's GoogleHome.kt, window.TVGH) ----
+  // On a Google TV with the Home button version and its own link, Couch TV already the home: switch the Google
+  // home off (OK twice), or back on. Nothing anywhere else. mock.js stands in for previews (?googlehome=...).
+  function gh() { return window.TVGH || window.MOCK_GOOGLEHOME || null; }
+  function ghRead() { var g = gh(); try { return g ? JSON.parse(g.state()) : null; } catch (e) { return null; } }
+  function ghChanged() { if (zone === "settings") renderSettings(); }
+  function ghRows() {
+    var g = ghRead(), v = g && g.view;
+    if (!v || v === "hidden") return [];
+    var err = g.error ? t(g.error === "on_failed" ? "gh_err_on" : "gh_err") : "";
+    if (v === "busy") return [{ kind: "action", key: "gh", label: t(g.phase === "on" ? "gh_on" : "gh_off"), sub: t("gh_working"), act: function () {} }];
+    if (v === "off") return [{ kind: "action", key: "gh", label: t("gh_on"), sub: err || t("gh_is_off") + " " + t("gh_cost"),
+      act: function () { var x = gh(); if (x) x.on(); } }];
+    return [{ kind: "action", key: "gh", label: t("gh_off"), sub: err || t("gh_ready") + " " + t("gh_cost"), danger: true, confirmText: t("gh_confirm"),
+      act: function () { var x = gh(); if (x) x.off(); } }];
   }
 
   // Back to config.json for everything but the people and the apps (which have their own lists).
@@ -12589,6 +12606,8 @@
     update: function (state) { updChanged(state); },
     // Make Home open Couch TV moved on (the on-TV app's HomeKey.kt)
     homekey: function () { hkChanged(); },
+    // Google home off moved on (family fork #2, the on-TV app's GoogleHome.kt)
+    googlehome: function () { ghChanged(); },
     // Android's "default home app" chooser closed (HomeRole.kt, #98)
     homeAnswered: function (held) { homeAnswered(held); },
     // a calendar the launcher read for the Agenda widget (MainActivity.calendar)
