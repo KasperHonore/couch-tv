@@ -483,6 +483,68 @@ class ImmichFlowTest {
         assertEquals("Winter", meta.getJSONObject(p2).getString("album"))
     }
 
+    // ------------------------------------------------------------------ several albums
+
+    /** The search answers by the album in the body: album1 has p1 and p2, album2 has p2 (in both) and p3. */
+    private fun twoAlbums() {
+        net.on("GET /api/albums", 200, JSONArray()
+            .put(JSONObject().put("id", album1).put("albumName", "Summer"))
+            .put(JSONObject().put("id", album2).put("albumName", "Winter")).toString())
+        net.routes["POST /api/search/metadata"] = {
+            val body = JSONObject(net.bodies.last()!!)
+            val ids = if (body.getJSONArray("albumIds").getString(0) == album1) arrayOf(p1, p2) else arrayOf(p2, p3)
+            Immich.Resp(200, "application/json", ByteArrayInputStream(page(*ids).toByteArray()))
+        }
+    }
+
+    @Test fun severalAlbumsTakeTurnsAndAPhotoInTwoIsShownOnce() {
+        linked(); twoAlbums()
+        val st = Immich.choose(listOf(album1, album2, "not-an-id"))
+        assertEquals(listOf(p1, p2, p3), Immich.photoIds())
+        assertEquals(3, st.getInt("count"))
+        assertEquals("Summer, Winter", st.getJSONObject("album").getString("name"))
+        assertEquals(listOf(album1, album2), (0 until 2).map { st.getJSONArray("albums").getJSONObject(it).getString("id") })
+        val meta = JSONObject(env.files["immich-meta.json"]!!)
+        assertEquals("each photo keeps its own album", "Winter", meta.getJSONObject(p3).getString("album"))
+        assertEquals("Summer, Winter", Immich.forPage()!!.getString("album"))
+        // a refresh reads every album again
+        net.calls.clear()
+        Immich.refreshSoon(force = true)
+        assertEquals(2, net.calls.count { it == "POST /api/search/metadata" })
+        assertEquals(listOf(p1, p2, p3), Immich.photoIds())
+    }
+
+    @Test fun oneOfSeveralAlbumsGoneLeavesTheOthers() {
+        linked(); twoAlbums()
+        Immich.choose(listOf(album1, album2))
+        net.routes["POST /api/search/metadata"] = {
+            val body = JSONObject(net.bodies.last()!!)
+            if (body.getJSONArray("albumIds").getString(0) == album2) Immich.Resp(400, "application/json", ByteArrayInputStream("{\"message\":\"no access\"}".toByteArray()))
+            else Immich.Resp(200, "application/json", ByteArrayInputStream(page(p1, p2).toByteArray()))
+        }
+        net.on("GET /api/albums/$album2", 404, "{}")
+        Immich.refreshSoon(force = true)
+        assertTrue(Immich.signedIn())
+        assertEquals(listOf(album1), Immich.chosenAlbums().map { it.id })
+        assertEquals("Summer", Immich.state().getJSONObject("album").getString("name"))
+        // read again on the next look: only Summer's photos
+        Immich.refreshSoon(force = true)
+        assertEquals(listOf(p1, p2), Immich.photoIds())
+    }
+
+    @Test fun aTvWithOneAlbumFromBeforeKeepsIt() {
+        linked()
+        assertEquals(listOf(Immich.Album(album1, "Summer")), Immich.chosenAlbums())
+        assertEquals("Summer", Immich.state().getJSONObject("album").getString("name"))
+    }
+
+    @Test fun albumNamesOnTheHome() {
+        val a = listOf(Immich.Album(album1, "Summer"), Immich.Album(album2, "Winter"), Immich.Album(p1, "Spring"), Immich.Album(p2, ""))
+        assertEquals("Summer", Immich.albumsName(a.take(1)))
+        assertEquals("Summer, Winter", Immich.albumsName(a.take(2)))
+        assertEquals("Summer, Winter +2", Immich.albumsName(a))
+    }
+
     // ------------------------------------------------------------------ signing in
 
     @Test fun anAllPowerfulPastedKeyIsRefused() {

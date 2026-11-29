@@ -29,6 +29,10 @@
   li button { display: flex; justify-content: space-between; align-items: center; text-align: left; background: var(--card); color: var(--ink);
     border: 1px solid var(--line); margin-bottom: 10px; font-weight: 500; }
   li button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+  li button .tick { flex: none; width: 22px; height: 22px; margin-right: 12px; border-radius: 6px; border: 2px solid var(--line);
+    display: inline-flex; align-items: center; justify-content: center; font-size: 15px; line-height: 1; color: #fff; }
+  li button.on .tick { background: var(--accent); border-color: var(--accent); }
+  li button .nm { flex: 1; }
   li small { color: var(--soft); font-weight: 400; margin-left: 12px; white-space: nowrap; }
   .done { text-align: center; padding: 26px 18px; }
   .done b { display: block; font-size: 22px; margin-bottom: 6px; }
@@ -80,6 +84,7 @@
     <div class="card">
       <p style="margin:0 0 12px" id="who"></p>
       <ul id="list"></ul>
+      <button id="use-albums" type="button" disabled>Show on the TV</button>
       <p class="msg" id="album-msg"></p>
     </div>
     <button class="plain" id="out" type="button">Sign out of Immich on the TV</button>
@@ -88,7 +93,7 @@
   <div class="card done" id="done" hidden>
     <b>All set</b>
     <span id="done-text">The photos are on their way to the TV.</span>
-    <button class="plain" id="again" type="button">Choose another album</button>
+    <button class="plain" id="again" type="button">Choose other albums</button>
   </div>
 
   <p class="msg" id="msg"></p>
@@ -109,7 +114,11 @@
     "Looking for Immich there...": "Leder efter Immich der...",
     "Signing in...": "Logger ind...",
     "Checking the key...": "Tjekker nøglen...",
-    "Signed in as {user}. Which album should the TV show?": "Logget ind som {user}. Hvilket album skal tv'et vise?",
+    "Signed in as {user}. Tick the albums the TV should show. Their photos take turns.": "Logget ind som {user}. Sæt flueben ved de album, tv'et skal vise. Deres billeder skiftes.",
+    "Show on the TV": "Vis på tv'et",
+    "Show {n} albums on the TV": "Vis {n} album på tv'et",
+    "Tick one or more albums.": "Sæt flueben ved et eller flere album.",
+    "{name}: {n} photos from {k} albums. They show on the TV in a moment.": "{name}: {n} billeder fra {k} album. De vises på tv'et om et øjeblik.",
     "you": "dig",
     "Getting your albums...": "Henter dine albummer...",
     "No albums yet. Make one in Immich, then open this page again.": "Ingen albummer endnu. Lav et i Immich, og åbn så siden igen.",
@@ -148,7 +157,8 @@
       ["#out", "Log Immich ud på tv'et"],
       ["#done b", "Færdig"],
       ["#done-text", "Billederne er på vej til tv'et."],
-      ["#again", "Vælg et andet album"]
+      ["#again", "Vælg andre album"],
+      ["#use-albums", "Vis på tv'et"]
     ];
     STATIC.forEach(function (x) { Array.prototype.forEach.call(document.querySelectorAll(x[0]), function (el) { el.textContent = x[1]; }); });
     Array.prototype.forEach.call(document.querySelectorAll(".change"), function (el) { el.textContent = "Skift"; });
@@ -228,41 +238,65 @@
 
   function albums() {
     show("albums");
-    $("who").textContent = L("Signed in as {user}. Which album should the TV show?", { user: STATE.user || L("you") });
+    $("who").textContent = L("Signed in as {user}. Tick the albums the TV should show. Their photos take turns.", { user: STATE.user || L("you") });
     $("list").innerHTML = ""; say("album-msg", L("Getting your albums..."));
+    // ticked: the albums the TV shows now, until changed here
+    SEL = (STATE.albums && STATE.albums.length ? STATE.albums : STATE.album ? [STATE.album] : []).map(function (a) { return a.id; });
+    LIST = [];
+    useButton();
     call("GET", "albums").then(function (j) {
       var list = j.albums || [];
+      LIST = list;
       say("album-msg", list.length ? "" : L("No albums yet. Make one in Immich, then open this page again."));
       list.forEach(function (a) {
         var li = document.createElement("li"), b = document.createElement("button"), small = document.createElement("small");
+        var tick = document.createElement("span"), nm = document.createElement("span");
         b.type = "button";
-        b.textContent = a.name;
+        tick.className = "tick"; tick.setAttribute("aria-hidden", "true");
+        nm.className = "nm"; nm.textContent = a.name;
         small.textContent = a.count + L(a.count === 1 ? " photo" : " photos") + (a.shared ? L(" · shared") : "");
-        b.appendChild(small);
-        if (STATE.album && STATE.album.id === a.id) b.className = "on";
-        b.addEventListener("click", function () { pick(a, b); });
+        b.appendChild(tick); b.appendChild(nm); b.appendChild(small);
+        var paint = function () { var on = SEL.indexOf(a.id) >= 0; b.className = on ? "on" : ""; tick.textContent = on ? "\u2713" : ""; b.setAttribute("aria-pressed", on ? "true" : "false"); };
+        paint();
+        b.addEventListener("click", function () {
+          var at = SEL.indexOf(a.id);
+          if (at >= 0) SEL.splice(at, 1); else SEL.push(a.id);
+          paint(); useButton(); say("album-msg", "");
+        });
         li.appendChild(b); $("list").appendChild(li);
       });
+      useButton();
     }, function (e) {
       say("album-msg", e.message, true);
       if (/sign in/i.test(e.message)) { STATE.signed_in = false; signIn(""); }
     });
   }
 
-  function pick(a, b) {
-    Array.prototype.forEach.call(document.querySelectorAll("#list button"), function (x) { x.disabled = true; });
-    say("album-msg", L("Reading {name}...", { name: a.name }));
-    call("POST", "album", { id: a.id }).then(function (j) {
+  var SEL = [], LIST = [];
+  function useButton() {
+    var b = $("use-albums");
+    b.disabled = !SEL.length;
+    b.textContent = SEL.length > 1 ? L("Show {n} albums on the TV", { n: SEL.length }) : L("Show on the TV");
+  }
+  $("use-albums").addEventListener("click", function () {
+    if (!SEL.length) { say("album-msg", L("Tick one or more albums."), true); return; }
+    var names = LIST.filter(function (a) { return SEL.indexOf(a.id) >= 0; }).map(function (a) { return a.name; });
+    var name = names.join(", ");
+    Array.prototype.forEach.call(document.querySelectorAll("#list button, #use-albums"), function (x) { x.disabled = true; });
+    say("album-msg", L("Reading {name}...", { name: name }));
+    call("POST", "album", { ids: SEL.slice(), id: SEL[0] }).then(function (j) {
       STATE = j.immich;
-      $("done-text").textContent = j.immich.count
-        ? L("{name}: {n} photos. They show behind the clock on the TV in a moment.", { name: a.name, n: j.immich.count })
-        : L("{name} has no photos the TV can show (videos are left out).", { name: a.name });
+      $("done-text").textContent = !j.immich.count
+        ? L("{name} has no photos the TV can show (videos are left out).", { name: name })
+        : names.length > 1 ? L("{name}: {n} photos from {k} albums. They show on the TV in a moment.", { name: name, n: j.immich.count, k: names.length })
+        : L("{name}: {n} photos. They show behind the clock on the TV in a moment.", { name: name, n: j.immich.count });
       show("done");
     }, function (e) {
       Array.prototype.forEach.call(document.querySelectorAll("#list button"), function (x) { x.disabled = false; });
+      useButton();
       say("album-msg", e.message, true);
     });
-  }
+  });
 
   $("again").addEventListener("click", albums);
   $("out").addEventListener("click", function () {

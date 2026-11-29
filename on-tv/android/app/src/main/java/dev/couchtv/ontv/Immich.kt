@@ -56,15 +56,18 @@ object Immich {
     private const val K_KEY_ID = "immich_key_id"
     private const val K_USER = "immich_user"
     private const val K_ALBUM = "immich_album"
-    private const val K_ALBUM_NAME = "immich_album_name"
+    private const val K_ALBUM_NAME = "immich_album_name"   // the albums' names as the home shows them ("Summer, Winter +1")
+    private const val K_ALBUMS = "immich_albums"           // every album chosen, [{id, name}]; immich_album is the first
     private const val K_REFRESHED = "immich_refreshed"
     private const val K_RELINK = "immich_relink"
     private const val K_MIGRATED = "immich_v2"
     private const val PHOTOS = "immich-photos.json"
     private const val META = "immich-meta.json"
     private const val HIDDEN = "immich-hidden.json"
-    /** At most this many photos are taken from an album (a 20 s scene each is about eleven hours). */
+    /** At most this many photos are taken from the albums together (a 20 s scene each is about eleven hours). */
     const val MAX_PHOTOS = 2000
+    /** Albums chosen at once. */
+    const val MAX_ALBUMS = 20
     private const val PAGE_SIZE = 250
     /** Pictures kept on disk, and how many bytes they may take; the least recently shown go first. */
     const val CACHE_FILES = 300
@@ -305,6 +308,34 @@ object Immich {
     fun signedIn() = token() != null
     fun albumId() = env.str(K_ALBUM)
 
+    /** One album chosen to show. */
+    data class Album(val id: String, val name: String)
+
+    /** Every album chosen, in the order chosen. A TV from before several albums has its one album here too. */
+    fun chosenAlbums(): List<Album> {
+        env.str(K_ALBUMS)?.let { raw ->
+            val a = runCatching { JSONArray(raw) }.getOrNull()
+            val list = a?.let { (0 until it.length()).mapNotNull { i -> it.optJSONObject(i) } }
+                ?.filter { validId(it.optString("id")) }?.map { Album(it.optString("id"), it.optString("name")) }?.distinctBy { it.id }
+            if (!list.isNullOrEmpty() && list.first().id == albumId()) return list
+        }
+        val id = albumId() ?: return emptyList()
+        return listOf(Album(id, env.str(K_ALBUM_NAME) ?: ""))
+    }
+    private fun albumKey(): String? = chosenAlbums().joinToString(",") { it.id }.ifEmpty { null }
+
+    /** How the albums are named on the home: "Summer", "Summer, Winter", "Summer, Winter +2". */
+    fun albumsName(list: List<Album>): String {
+        val names = list.map { it.name.ifEmpty { "Album" } }
+        return if (names.size <= 2) names.joinToString(", ") else names.take(2).joinToString(", ") + " +" + (names.size - 2)
+    }
+
+    private fun saveAlbums(list: List<Album>) {
+        env.putStr(K_ALBUM, list.firstOrNull()?.id)
+        env.putStr(K_ALBUM_NAME, if (list.isEmpty()) null else albumsName(list))
+        env.putStr(K_ALBUMS, if (list.isEmpty()) null else JSONArray().apply { list.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) } }.toString())
+    }
+
     fun photoIds(): List<String> {
         val a = env.readJson(PHOTOS) as? JSONArray ?: return emptyList()
         return (0 until a.length()).map { a.optString(it) }.filter { validId(it) }
@@ -322,10 +353,11 @@ object Immich {
     /** Changes when the album or its shown photos change: the home page compares it to start again (app.js immichCheck). */
     fun sig(): String {
         val ids = visibleIds()
-        if (albumId() == null || ids.isEmpty()) return ""
+        val key = albumKey()
+        if (key == null || ids.isEmpty()) return ""
         // offline, the home shows only what is on the TV: a different list, so the home starts again on going offline and back
         val off = if (offline()) "|off:" + cachedOf(ids).joinToString(",") else ""
-        return (albumId() + ":" + ids.joinToString(",") + off).hashCode().toString()
+        return (key + ":" + ids.joinToString(",") + off).hashCode().toString()
     }
 
     // ------------------------------------------------------------------ offline, and the cache
@@ -364,6 +396,7 @@ object Immich {
             .put("relink", !signed && env.str(K_RELINK) == "1")
             .put("user", env.str(K_USER) ?: "")
             .put("album", albumId()?.let { JSONObject().put("id", it).put("name", env.str(K_ALBUM_NAME) ?: "") } ?: JSONObject.NULL)
+            .put("albums", JSONArray().apply { chosenAlbums().forEach { put(JSONObject().put("id", it.id).put("name", it.name)) } })
             .put("count", visibleIds().size)
             .put("hidden", hiddenIds().size)
             .put("sig", sig())
@@ -531,16 +564,21 @@ object Immich {
     }
 
     /** Chooses the album and reads its photos at once, so the home can show them straight away. */
-    fun choose(id: String): JSONObject {
-        if (!validId(id)) throw ImmichError("That is not an album.")
-        val name = albums().let { l -> (0 until l.length()).map { l.getJSONObject(it) }.firstOrNull { it.optString("id") == id } }
-            ?.optString("name") ?: throw ImmichError("That album is not in your Immich.", 404)
+    fun choose(id: String): JSONObject = choose(listOf(id))
+
+    /** Chooses one or more albums (their photos take turns) and reads their photos at once. */
+    fun choose(ids: List<String>): JSONObject {
+        val want = ids.filter { validId(it) }.distinct().take(MAX_ALBUMS)
+        if (want.isEmpty()) throw ImmichError("That is not an album.")
+        val l = albums()
+        val names = (0 until l.length()).map { l.getJSONObject(it) }.associate { it.optString("id") to it.optString("name") }
+        val list = want.map { Album(it, names[it] ?: throw ImmichError("That album is not in your Immich.", 404)) }
         val g = gen
-        val (ids, meta) = try { photosOf(id, name) } catch (e: IOException) { throw unreachable() }
+        val (photos, meta) = try { photosOfAll(list) } catch (e: IOException) { throw unreachable() }
             catch (e: Refused) { if (e.code == 401) revoked(401, g); throw failed(e.code, e.text) }
         synchronized(lock) {
-            env.putStr(K_ALBUM, id); env.putStr(K_ALBUM_NAME, name)
-            env.writeJson(PHOTOS, JSONArray(ids)); env.writeJson(META, meta)
+            saveAlbums(list)
+            env.writeJson(PHOTOS, JSONArray(photos)); env.writeJson(META, meta)
             env.putStr(K_REFRESHED, env.now().toString())
             gen++
         }
@@ -561,23 +599,35 @@ object Immich {
     }
 
     /** Thrown by [photosOf] when Immich said no (not a network failure). */
-    private class Refused(val code: Int, val text: String) : Exception("Immich answered $code")
+    private class Refused(val code: Int, val text: String, val album: String? = null) : Exception("Immich answered $code")
 
     /** The album's photos (no videos), up to [MAX_PHOTOS], and what is known about each, via search, every page. */
-    private fun photosOf(album: String, albumName: String): Pair<List<String>, JSONObject> {
+    /** Every chosen album's photos together (a photo in two albums once), each album's share of [MAX_PHOTOS]. */
+    private fun photosOfAll(list: List<Album>): Pair<List<String>, JSONObject> {
+        val cap = if (list.size <= 1) MAX_PHOTOS else maxOf(MAX_PHOTOS / list.size, 100)
+        val out = LinkedHashSet<String>()
+        val meta = JSONObject()
+        for (a in list) {
+            val (ids, m) = try { photosOf(a.id, a.name, cap) } catch (e: Refused) { throw Refused(e.code, e.text, a.id) }
+            ids.forEach { if (out.size < MAX_PHOTOS && out.add(it)) m.optJSONObject(it)?.let { x -> meta.put(it, x) } }
+        }
+        return out.toList() to meta
+    }
+
+    private fun photosOf(album: String, albumName: String, cap: Int = MAX_PHOTOS): Pair<List<String>, JSONObject> {
         if (env.str(K_VERSION) == null) instance()?.let { fetchVersion(it) }?.let { env.putStr(K_VERSION, it) }
         val version = env.str(K_VERSION)
         val out = LinkedHashSet<String>()
         val meta = JSONObject()
         var page = 1
-        val maxPages = MAX_PHOTOS / PAGE_SIZE + 4   // a few more, for pages of videos left out
-        while (out.size < MAX_PHOTOS && page <= maxPages) {
+        val maxPages = cap / PAGE_SIZE + 4   // a few more, for pages of videos left out
+        while (out.size < cap && page <= maxPages) {
             val (code, text) = call("POST", "/api/search/metadata", searchBody(album, page, version))
             if (code !in 200..299) throw Refused(code, text)
             val j = JSONObject(text)
             val (ids, next) = searchPage(j)
             val m = searchMeta(j, albumName)
-            ids.forEach { if (out.size < MAX_PHOTOS && out.add(it)) m[it]?.let { x -> meta.put(it, x) } }
+            ids.forEach { if (out.size < cap && out.add(it)) m[it]?.let { x -> meta.put(it, x) } }
             if (next == null || next <= page) break
             page = next
         }
@@ -637,21 +687,21 @@ object Immich {
     @Volatile private var refreshing = false
     /** New photos in the album show up by themselves: read the list again every 30 minutes, in the background. */
     fun refreshSoon(force: Boolean = false) {
-        val album = albumId() ?: return
+        val key = albumKey() ?: return
         if (!signedIn() || refreshing) return
         val last = env.str(K_REFRESHED)?.toLongOrNull() ?: 0L
         if (!force && env.now() - last < (if (offline()) OFFLINE_RETRY_MS else REFRESH_MS)) return
         refreshing = true
         val g = gen
-        val name = env.str(K_ALBUM_NAME) ?: ""
+        val list = chosenAlbums()
         env.background {
             try {
                 val before = photoIds()
-                val (ids, meta) = photosOf(album, name)
+                val (ids, meta) = photosOfAll(list)
                 var changed = false
                 synchronized(lock) {
                     // a new album, key or server while this ran: what it read belongs to the old one
-                    if (gen == g && albumId() == album) {
+                    if (gen == g && albumKey() == key) {
                         env.writeJson(PHOTOS, JSONArray(ids)); env.writeJson(META, meta)
                         env.putStr(K_REFRESHED, env.now().toString())
                         if (ids != before) { gen++; changed = true }
@@ -661,7 +711,7 @@ object Immich {
                 if (back) cameBack() else if (changed) env.refreshHome()
                 warmSoon()
             } catch (e: Refused) {
-                handleRefused(e.code, album, g)
+                handleRefused(e.code, e.album ?: list.first().id, g)
             } catch (e: Exception) {
                 // the network: keep what is cached, try again in a few minutes, not on every page load; the home shows what is on the TV
                 warn("refresh: ${e.javaClass.simpleName}")
@@ -681,9 +731,25 @@ object Immich {
         val probe = try { call("GET", "/api/albums/$album?withoutAssets=true").first } catch (e: Exception) { -1 }
         when {
             probe == 401 -> revoked(401, g)
-            probe in setOf(400, 403, 404) -> revoked(probe, g)
+            probe in setOf(400, 403, 404) -> if (chosenAlbums().size > 1) dropAlbums(setOf(album), g) else revoked(probe, g)
             else -> synchronized(lock) { if (gen == g) env.putStr(K_REFRESHED, env.now().toString()) }
         }
+    }
+
+    /**
+     * Some of several albums may no longer be read: those go, the others stay, and their photos are read again on the
+     * home's next look (the photos of the gone ones are left out then). All of them gone is [revoked].
+     */
+    private fun dropAlbums(gone: Set<String>, g: Long) {
+        val left = chosenAlbums().filter { it.id !in gone }
+        if (left.isEmpty()) { revoked(404, g); return }
+        synchronized(lock) {
+            if (gen != g) return
+            saveAlbums(left)
+            env.putStr(K_REFRESHED, "0")
+            gen++
+        }
+        env.refreshHome()
     }
 
     /**
@@ -707,7 +773,7 @@ object Immich {
     }
 
     private fun dropAlbum() {
-        env.putStr(K_ALBUM, null); env.putStr(K_ALBUM_NAME, null); env.putStr(K_REFRESHED, null)
+        saveAlbums(emptyList()); env.putStr(K_REFRESHED, null)
         env.writeJson(PHOTOS, JSONArray()); env.writeJson(META, JSONObject())
         env.cacheDir().listFiles()?.forEach { it.delete() }
     }
@@ -763,7 +829,7 @@ object Immich {
     private fun fetch(id: String, refusals: Boolean): Pair<File, String>? {
         val dir = env.cacheDir()
         val g = gen
-        val album = albumId() ?: return null
+        albumId() ?: return null
         val key = token() ?: return null
         val r = try {
             http.send("GET", server() + "/api/assets/$id/thumbnail?size=preview", mapOf("x-api-key" to key), null)
@@ -773,7 +839,7 @@ object Immich {
             return null
         }
         r.use {
-            if (r.code !in 200..299) { if (refusals) photoRefused(r.code, id, album, g); return null }
+            if (r.code !in 200..299) { if (refusals) photoRefused(r.code, id, g); return null }
             cameBack()
             val type = (r.type ?: "image/jpeg").substringBefore(';').trim().lowercase()
             val ext = when (type) { "image/webp" -> "webp"; "image/png" -> "png"; "image/avif" -> "avif"; else -> "jpg" }
@@ -834,15 +900,18 @@ object Immich {
         }
     }
 
-    /** One preview refused. 401: the key is gone. Else the album decides: still readable, only this photo went. */
-    private fun photoRefused(code: Int, id: String, album: String, g: Long) {
+    /** One preview refused. 401: the key is gone. Else the albums decide: still readable, only this photo went. */
+    private fun photoRefused(code: Int, id: String, g: Long) {
         if (code >= 500) return
         if (code == 401) { revoked(401, g); return }
-        val probe = try { call("GET", "/api/albums/$album?withoutAssets=true").first } catch (e: Exception) { return }
+        val probes = chosenAlbums().map { a -> a.id to (try { call("GET", "/api/albums/${a.id}?withoutAssets=true").first } catch (e: Exception) { return }) }
+        if (probes.isEmpty()) return
+        val gone = probes.filter { it.second in setOf(400, 403, 404) }.map { it.first }.toSet()
         when {
-            probe == 401 -> revoked(401, g)
-            probe in setOf(400, 403, 404) -> revoked(probe, g)
-            probe in 200..299 && code in setOf(400, 403, 404) -> synchronized(lock) {
+            probes.any { it.second == 401 } -> revoked(401, g)
+            gone.size == probes.size -> revoked(probes.first().second, g)
+            gone.isNotEmpty() -> dropAlbums(gone, g)
+            probes.all { it.second in 200..299 } && code in setOf(400, 403, 404) -> synchronized(lock) {
                 if (gen != g) return
                 env.writeJson(PHOTOS, JSONArray(photoIds().filter { it != id }))
                 (env.readJson(META) as? JSONObject)?.let { m -> m.remove(id); env.writeJson(META, m) }

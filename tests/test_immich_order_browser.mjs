@@ -78,7 +78,51 @@ try {
   ok(next[0] === A(2), "after a restart it goes on from the photo after the last one shown (" + next.join() + ")");
   ok(next[next.length - 1] === A(4), "and the one shown last comes round at the end");
   await again.close();
+  // ---- several albums on the TV: tick them, then Show the ticked albums
+  {
+    const page = await open(false);
+    await backgrounds(page);
+    ok(await toRow(page, "Change albums"), "Backgrounds offers Change albums");
+    await press(page, "Enter", 700);
+    const txt = () => page.evaluate(() => document.getElementById("set-rows").textContent.replace(/\s+/g, " ").trim());
+    ok(/Show the ticked albums/.test(await txt()) && /Summer/.test(await txt()) && /Winter/.test(await txt()) && /Family/.test(await txt()), "the albums, each to tick (" + (await txt()) + ")");
+    const ticked = () => page.evaluate(() => [...document.querySelectorAll("#set-rows .srow")].filter((r) => /bg-album:/.test(r.getAttribute("data-key") || "") || true)
+      .filter((r) => r.querySelector(".on, .checked, [aria-checked=true]") || /on|checked/.test(r.className)).map((r) => r.textContent.replace(/\s+/g, " ").trim().split(" ")[0]));
+    ok(/1 ticked/.test(await txt()), "the album shown now starts ticked (" + (await txt()) + ")");
+    ok(await toRow(page, "Winter"), "on Winter"); await press(page, "Enter", 300);
+    ok(await toRow(page, "Family"), "on Family"); await press(page, "Enter", 300);
+    ok(/3 ticked/.test(await txt()), "three ticked (" + (await txt()) + ")");
+    for (let k = 0; k < 6; k++) await press(page, "ArrowUp", 100);
+    ok(await toRow(page, "Show the ticked albums"), "on Show the ticked albums");
+    await press(page, "Enter", 1500);
+    const chose = await page.evaluate(() => { try { return JSON.parse(sessionStorage.getItem("mock:imChose") || "null"); } catch (e) { return null; } });
+    ok(chose && chose.join() === "a1,a2,a3", "the TV asks for the three albums (" + JSON.stringify(chose) + ")");
+    await page.close();
+  }
+  // ---- the phone page: a tick on each album, one button for the ticked ones
+  {
+    const ph = await ctx.newPage();
+    let posted = null;
+    await ph.route("**/immich/api/state**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, immich: { instance_set: true, signed_in: true, server: "https://photos.example", user: "Sam", album: { id: "a1", name: "Summer" }, albums: [{ id: "a1", name: "Summer" }] } }) }));
+    await ph.route("**/immich/api/albums**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, albums: [{ id: "a1", name: "Summer", count: 7 }, { id: "a2", name: "Winter", count: 12 }, { id: "a3", name: "Family", count: 1, shared: true }] }) }));
+    await ph.route("**/immich/api/album", (r) => { posted = JSON.parse(r.request().postData() || "{}"); r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, immich: { count: 19, album: { id: "a1", name: "Summer, Winter" } } }) }); });
+    await ph.goto(BASE.replace("/tv-home/web/index.html", "/on-tv/web/immich.html") + "?k=abc"); await ph.waitForTimeout(700);
+    const on = () => ph.evaluate(() => [...document.querySelectorAll("#list button.on .nm")].map((e) => e.textContent));
+    ok((await on()).join() === "Summer", "the album shown now starts ticked (" + (await on()).join() + ")");
+    ok(await ph.evaluate(() => document.getElementById("use-albums").textContent) === "Show on the TV", "one ticked: Show on the TV");
+    await ph.click("#list li:nth-child(2) button");
+    ok((await on()).join() === "Summer,Winter", "a tap ticks Winter too");
+    ok(/Show 2 albums on the TV/.test(await ph.evaluate(() => document.getElementById("use-albums").textContent)), "the button says how many");
+    await ph.click("#list li:nth-child(1) button"); await ph.click("#list li:nth-child(1) button");   // off and on again
+    await ph.click("#use-albums"); await ph.waitForTimeout(500);
+    ok(posted && posted.ids && posted.ids.join() === "a2,a1", "the ticked albums go to the TV (" + JSON.stringify(posted) + ")");
+    ok(/19 photos from 2 albums/.test(await ph.evaluate(() => document.getElementById("done-text").textContent)), "done: how many photos from how many albums");
+    await ph.goto(BASE.replace("/tv-home/web/index.html", "/on-tv/web/immich.html") + "?k=abc"); await ph.waitForTimeout(700);
+    await ph.click("#list li:nth-child(1) button");
+    ok(await ph.evaluate(() => document.getElementById("use-albums").disabled), "nothing ticked: the button waits");
+    await ph.close();
+  }
 } catch (e) { fails++; console.log("FAIL " + (e && e.stack || e)); }
 await b.close(); server.close();
 if (fails) { console.log(fails + " failed, " + n + " passed"); process.exit(1); }
-console.log("Immich photo order and the cache row: " + n + " checks passed");
+console.log("Immich photo order, the cache row and several albums: " + n + " checks passed");

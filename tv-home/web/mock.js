@@ -680,8 +680,20 @@
         if (path.indexOf("/api/immich") === 0 && method === "GET" && path.split("?")[0] === "/api/immich") {
           if (!cfg.immich && !IMG.server) return resolve({ ok: true, immich: { signed_in: false, album: null, count: 0, sig: "" } });
           var vis = IMG.photos.filter(function (id) { return IMG.hidden.indexOf(id) < 0; });
-          return resolve({ ok: true, immich: { signed_in: true, user: "Sam", server: "https://photos.example", album: { id: "a1", name: "Summer" }, count: vis.length, hidden: IMG.hidden.length, sig: IMG.sig(),
+          var chosen = IMG.chosen || [{ id: "a1", name: "Summer" }];
+          return resolve({ ok: true, immich: { signed_in: true, user: "Sam", server: "https://photos.example",
+            album: { id: chosen[0].id, name: chosen.map(function (x) { return x.name; }).join(", ") }, albums: chosen, count: vis.length, hidden: IMG.hidden.length, sig: IMG.sig(),
             offline: /[?&]imoffline/.test(q), cached: Math.min(vis.length, 40), cached_mb: 18, cache_mb: 300 } });
+        }
+        // the albums to tick (Home settings, Backgrounds, Choose albums), and the ones chosen (window.__imChose for the tests)
+        if (path.indexOf("/api/immich/albums") === 0) return resolve({ ok: true, albums: [{ id: "a1", name: "Summer", count: 7 }, { id: "a2", name: "Winter", count: 12 }, { id: "a3", name: "Family", count: 40, shared: true }] });
+        if (path.indexOf("/api/immich/album") === 0 && method === "POST") {
+          var names = { a1: "Summer", a2: "Winter", a3: "Family" }, ids = (body && body.ids) || [body && body.id];
+          window.__imChose = ids.slice();
+          try { sessionStorage.setItem("mock:imChose", JSON.stringify(ids)); } catch (e) {}   // the home starts again after a choice
+          IMG.chosen = ids.filter(function (x) { return names[x]; }).map(function (x) { return { id: x, name: names[x] }; });
+          var visible = IMG.photos.filter(function (id) { return IMG.hidden.indexOf(id) < 0; });
+          return resolve({ ok: true, immich: { signed_in: true, user: "Sam", album: { id: ids[0], name: IMG.chosen.map(function (x) { return x.name; }).join(", ") }, albums: IMG.chosen, count: visible.length, sig: IMG.sig() } });
         }
         // the photos the home shows next (the app fetches them ahead); window.__imAhead keeps the last list for the tests
         if (path.indexOf("/api/immich/ahead") === 0) { window.__imAhead = (body && body.ids) || []; return resolve({ ok: true }); }

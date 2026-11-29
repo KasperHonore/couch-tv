@@ -8498,7 +8498,7 @@
     });
   }
   // ---- Backgrounds: built-in scenes, or an Immich album chosen on the phone (Immich.kt, on-tv/web/immich.html) ----
-  var IM = { state: null, link: "", busy: false, err: "", timer: 0, albums: null, albumsErr: "", picking: "" };
+  var IM = { state: null, link: "", busy: false, err: "", timer: 0, albums: null, albumsErr: "", picking: "", sel: [] };
   function goBackgrounds() { SET.sub = null; SET.sec = secIndex("backgrounds"); SET.col = "rows"; SET.ri = 0; SET.keyFocus = null; renderSettings(); }
   function imLoad() {
     if (!ON_TV) return;
@@ -8590,16 +8590,25 @@
     }, 3000);
   }
   // Change album on the TV itself: the list from the app (/api/immich/albums), OK on one shows its photos
+  // the albums shown now (several may be): ticked when the list opens
+  function imChosenIds() {
+    var st = IM.state;
+    if (st && Array.isArray(st.albums) && st.albums.length) return st.albums.map(function (a) { return a.id; });
+    return st && st.album ? [st.album.id] : [];
+  }
   function imOpenAlbums() {
-    IM.albums = null; IM.albumsErr = ""; IM.picking = "";
+    IM.albums = null; IM.albumsErr = ""; IM.picking = ""; IM.sel = imChosenIds();
     SET.sub = { id: "immich-albums", back: "bg-pick", crumb: t("sec_backgrounds"), title: function () { return t("bg_choose"); }, rows: imAlbumRows };
     SET.col = "rows"; SET.ri = 0; SET.keyFocus = null; SET.msg = "";
     renderSettings();
     api("GET", "/api/immich/albums").then(function (j) {
       IM.albums = Array.isArray(j.albums) ? j.albums : [];
-      var cur = IM.state && IM.state.album ? "bg-album:" + IM.state.album.id : null;
-      if (cur) SET.keyFocus = cur;
-      if (SET.sub && SET.sub.id === "immich-albums") renderSettings();
+      var cur = IM.sel.length ? "bg-album:" + IM.sel[0] : null;
+      if (SET.sub && SET.sub.id === "immich-albums") {
+        // the list only had its waiting line, which takes no focus: the focus goes into the albums now
+        SET.col = "rows"; SET.keyFocus = cur || "bg-albums-use";
+        renderSettings();
+      }
     }, function (e) {
       IM.albumsErr = (e && e.message) || t("bg_immich_no_answer");
       if (SET.sub && SET.sub.id === "immich-albums") renderSettings();
@@ -8616,22 +8625,35 @@
     if (!IM.albums) return [info("bg-albums-wait", t("bg_albums_wait"))];
     if (!IM.albums.length) return [info("bg-albums-none", t("bg_albums_none"), "", t("bg_albums_none_sub"))];
     if (IM.picking) rows.push(info("bg-albums-busy", t("bg_albums_busy", { album: IM.picking })));
-    var cur = IM.state && IM.state.album ? IM.state.album.id : "";
+    // tick one or more, then Show: their photos take turns
+    var n = IM.sel.length;
+    rows.push({ kind: "action", key: "bg-albums-use", label: t("bg_albums_use"), sub: n ? t("bg_albums_use_sub", { n: n }) : t("bg_albums_pick_one"), act: imChoose });
     IM.albums.forEach(function (a) {
-      rows.push({ kind: "check", key: "bg-album:" + a.id, label: a.name, checked: a.id === cur,
+      rows.push({ kind: "check", key: "bg-album:" + a.id, label: a.name, checked: IM.sel.indexOf(a.id) >= 0,
         sub: imPhotos(a.count) + (a.shared ? " · " + t("bg_shared") : ""),
-        act: function () { imChoose(a); } });
+        act: function () {
+          var at = IM.sel.indexOf(a.id);
+          if (at >= 0) IM.sel.splice(at, 1); else IM.sel.push(a.id);
+          renderSettings();
+        } });
     });
     return rows;
   }
-  function imChoose(a) {
+  function imChoose() {
     if (IM.picking) return;
-    if (IM.state && IM.state.album && IM.state.album.id === a.id && IM.state.count) { SET.sub = null; SET.keyFocus = "bg-pick"; renderSettings(); return; }
-    IM.picking = a.name; renderSettings();
-    api("POST", "/api/immich/album", { id: a.id }).then(function (j) {
+    if (!IM.sel.length) { SET.msg = t("bg_albums_pick_one"); renderSettings(); return; }
+    var now = imChosenIds();
+    if (IM.state && IM.state.count && now.length === IM.sel.length && now.every(function (id) { return IM.sel.indexOf(id) >= 0; })) {
+      SET.sub = null; SET.keyFocus = "bg-pick"; renderSettings(); return;
+    }
+    var names = (IM.albums || []).filter(function (a) { return IM.sel.indexOf(a.id) >= 0; }).map(function (a) { return a.name; });
+    IM.picking = names.length > 2 ? names.slice(0, 2).join(", ") + " +" + (names.length - 2) : names.join(", ");
+    renderSettings();
+    api("POST", "/api/immich/album", { ids: IM.sel.slice(), id: IM.sel[0] }, 60000).then(function (j) {
+      var picked = IM.picking;
       IM.picking = ""; IM.state = j.immich;
       if (j.immich && j.immich.count) { restart(); return; }
-      IM.albumsErr = ""; SET.msg = t("bg_album_empty", { album: a.name }); renderSettings();
+      IM.albumsErr = ""; SET.msg = t("bg_album_empty", { album: picked }); renderSettings();
     }, function (e) { IM.picking = ""; IM.albumsErr = (e && e.message) || t("bg_immich_no_answer"); renderSettings(); });
   }
 

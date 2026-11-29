@@ -458,7 +458,9 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
             // the album list and the choice on the TV itself, once signed in (Home settings, Backgrounds, Change album)
             "GET /api/immich/albums" -> try { json(200, ok().put("albums", Immich.albums())) } catch (e: Immich.ImmichError) { json(e.status, err(e.message ?: "error")) }
             "POST /api/immich/album" -> try {
-                val st = Immich.choose(body(s).optString("id")); json(200, ok().put("immich", st))
+                val b = body(s)
+                val st = Immich.choose(b.optJSONArray("ids")?.let { a -> (0 until minOf(a.length(), Immich.MAX_ALBUMS)).map { a.optString(it) } } ?: listOf(b.optString("id")))
+                json(200, ok().put("immich", st))
             } catch (e: Immich.ImmichError) { json(e.status, err(e.message ?: "error")) }
             // the photos the home shows next, in its order: fetched ahead (Immich.ahead)
             "POST /api/immich/ahead" -> {
@@ -881,7 +883,10 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
                 "POST /immich/api/login" -> { Immich.login(b.optString("email"), b.optString("password")); json(200, ok().put("immich", Immich.state())) }
                 "POST /immich/api/key" -> { Immich.useKey(b.optString("key")); json(200, ok().put("immich", Immich.state())) }
                 "GET /immich/api/albums" -> json(200, ok().put("albums", Immich.albums()))
-                "POST /immich/api/album" -> { val st = Immich.choose(b.optString("id")); HomeActivity.refresh(); json(200, ok().put("immich", st)) }
+                "POST /immich/api/album" -> {
+                    val st = Immich.choose(b.optJSONArray("ids")?.let { a -> (0 until minOf(a.length(), Immich.MAX_ALBUMS)).map { a.optString(it) } } ?: listOf(b.optString("id")))
+                    HomeActivity.refresh(); json(200, ok().put("immich", st))
+                }
                 "POST /immich/api/off" -> { Immich.signOut(); HomeActivity.refresh(); json(200, ok().put("immich", Immich.state())) }
                 else -> json(404, err("no such endpoint"))
             }
