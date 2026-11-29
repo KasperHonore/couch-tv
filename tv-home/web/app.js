@@ -1138,7 +1138,10 @@
     PHOTO_META_LINE = typeof ST.photo_meta_line === "boolean" ? ST.photo_meta_line : HOME.photo_meta_line !== false;
     PHOTO_PAIRS = typeof ST.photo_pairs === "boolean" ? ST.photo_pairs : HOME.photo_pairs !== false;
     PHOTO_CAP_ALBUM = typeof ST.photo_cap_album === "boolean" ? ST.photo_cap_album : HOME.photo_cap_album === true;
-    PHOTO_CAP_BY = typeof ST.photo_cap_by === "boolean" ? ST.photo_cap_by : HOME.photo_cap_by === true;
+    // off, first name or full name; a TV that had it switched on (photo_cap_by true) shows the full name
+    PHOTO_CAP_BY = CAP_BY.indexOf(ST.photo_cap_by_name) >= 0 ? ST.photo_cap_by_name
+      : typeof ST.photo_cap_by === "boolean" ? (ST.photo_cap_by ? "full" : "off")
+      : CAP_BY.indexOf(HOME.photo_cap_by) >= 0 ? HOME.photo_cap_by : HOME.photo_cap_by === true ? "full" : "off";
     PHOTO_ORDER = PHOTO_ORDERS.indexOf(ST.photo_order) >= 0 ? ST.photo_order : PHOTO_ORDERS.indexOf(HOME.photo_order) >= 0 ? HOME.photo_order : "shuffle";
     SCENE_MS = Math.max(5, parseInt(ST.scene_seconds || HOME.scene_seconds, 10) || 20) * 1000;
     sceneLibNow();
@@ -1628,7 +1631,7 @@
   // meta: what Immich knows about each photo, by its id (place, date, camera; contract C4), any part may be missing
   var IM_META = {}, PHOTO_META_LINE = true;
   // the caption may also name the album and who added the photo (Home settings, Backgrounds; both off unless set)
-  var PHOTO_CAP_ALBUM = false, PHOTO_CAP_BY = false;
+  var PHOTO_CAP_ALBUM = false, PHOTO_CAP_BY = "off", CAP_BY = ["off", "first", "full"];
   // Two photos side by side (Home settings, Backgrounds; home.photo_pairs, on unless false): a photo narrower than
   // PAIR_ASPECT (width over height, after the EXIF turn) does not fill a 16:9 screen, so it shares the scene with
   // the next such photo in the shuffled list, each filling its half (app.css .scene.pair). Wide photos, photos
@@ -1980,10 +1983,12 @@
     if (m.tz) { try { return d.toLocaleDateString(loc, Object.assign({ timeZone: String(m.tz) }, o)); } catch (e) {} }
     try { return d.toLocaleDateString(loc, o); } catch (e) { return d.toDateString(); }
   }
+  // a full name as its first name ("Lene Marie Hansen" as "Lene") when only the first name is wanted
+  function firstName(n) { return String(n || "").trim().split(/\s+/)[0] || ""; }
   function photoLine(m) {
     var parts = [photoPlace(m), photoDate(m)];
     if (m && PHOTO_CAP_ALBUM && m.album) parts.push(String(m.album));
-    if (m && PHOTO_CAP_BY && m.by) parts.push(t("cap_by", { name: String(m.by) }));
+    if (m && m.by && PHOTO_CAP_BY !== "off") parts.push(t("cap_by", { name: PHOTO_CAP_BY === "first" ? firstName(m.by) : String(m.by) }));
     return parts.filter(function (x) { return !!x; }).join(" · ");
   }
   // Two photos side by side: "left  ·  right" (the wider gap keeps the two apart). Too long for the line, each
@@ -8553,8 +8558,10 @@
       if (on) rows.push({ kind: "toggle", key: "bg-cap-album", label: t("bg_cap_album"), sub: t("bg_cap_album_sub"), value: PHOTO_CAP_ALBUM ? t("on") : t("off"), act: function () {
         PHOTO_CAP_ALBUM = !PHOTO_CAP_ALBUM; ST.photo_cap_album = PHOTO_CAP_ALBUM; saveSettings(); photoMetaLine();
       } });
-      if (on) rows.push({ kind: "toggle", key: "bg-cap-by", label: t("bg_cap_by"), sub: t("bg_cap_by_sub"), value: PHOTO_CAP_BY ? t("on") : t("off"), act: function () {
-        PHOTO_CAP_BY = !PHOTO_CAP_BY; ST.photo_cap_by = PHOTO_CAP_BY; saveSettings(); photoMetaLine();
+      if (on) rows.push({ kind: "cycle", key: "bg-cap-by", label: t("bg_cap_by"), sub: t("bg_cap_by_sub"),
+        value: PHOTO_CAP_BY === "off" ? t("off") : t("bg_cap_by_" + PHOTO_CAP_BY), act: function () {
+        PHOTO_CAP_BY = CAP_BY[(CAP_BY.indexOf(PHOTO_CAP_BY) + 1) % CAP_BY.length];
+        ST.photo_cap_by_name = PHOTO_CAP_BY; delete ST.photo_cap_by; saveSettings(); photoMetaLine();
       } });
       // two narrow photos share a scene (on unless switched off here or home.photo_pairs is false)
       if (on) rows.push({ kind: "toggle", key: "bg-pairs", label: t("bg_pairs"), sub: t("bg_pairs_sub"), value: PHOTO_PAIRS ? t("on") : t("off"), act: function () {

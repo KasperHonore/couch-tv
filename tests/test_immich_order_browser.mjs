@@ -140,13 +140,22 @@ try {
     let cap = await go({ photo_order: "newest", photo_pairs: false });
     ok(/Copenhagen/.test(cap) && !/Summer/.test(cap) && !/Sam/.test(cap), "off by default: place and date only (" + cap + ")");
     cap = await go({ photo_order: "newest", photo_pairs: false, photo_cap_album: true, photo_cap_by: true });
-    ok(/Copenhagen/.test(cap) && /Summer/.test(cap) && /Added by Sam/.test(cap), "switched on: the album and who added it (" + cap + ")");
+    ok(/Copenhagen/.test(cap) && /Summer/.test(cap) && /Added by Sam Taylor/.test(cap), "switched on: the album and who added it, full name (" + cap + ")");
     await page.evaluate(() => window.tv.settingsKey()); await page.waitForTimeout(300);
     if (!(await page.evaluate(() => document.getElementById("settings").classList.contains("on")))) await press(page, "Enter", 400);
     for (let k = 0; k < 20; k++) { const f = await page.evaluate(() => ((document.querySelector("#set-secs .ssec.focus") || {}).textContent || "").trim()); if (f === "Backgrounds") break; await press(page, "ArrowDown", 120); }
     await press(page, "ArrowRight", 600);
     ok(await toRow(page, "Album in the caption"), "Backgrounds: Album in the caption");
     ok(await toRow(page, "Who added it, in the caption"), "Backgrounds: Who added it, in the caption");
+    ok(/Full name/.test(await foc(page)), "switched on before: Full name (" + (await foc(page)) + ")");
+    await press(page, "Enter", 400);
+    ok(/Off/.test(await foc(page)), "OK: Off");
+    await press(page, "Enter", 900);
+    ok(/First name/.test(await foc(page)), "OK: First name");
+    cap = await page.evaluate(() => (document.getElementById("photo-meta") || {}).textContent || "");
+    ok(/Added by Sam/.test(cap) && !/Taylor/.test(cap), "first name: Sam (" + cap + ")");
+    await press(page, "Enter", 400);
+    ok(/Full name/.test(await foc(page)), "OK: Full name again");
     await press(page, "Enter", 400);
     cap = await page.evaluate(() => (document.getElementById("photo-meta") || {}).textContent || "");
     await page.waitForTimeout(600);

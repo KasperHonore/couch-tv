@@ -15,7 +15,7 @@ function part(from, to) {
   return source.slice(a, b);
 }
 const context = { window: { I18N: { locale: () => 'en-GB' } }, I18N: { locale: () => 'en-GB' }, Object, String, Date, isNaN, IM_META: {},
-  PHOTO_CAP_ALBUM: false, PHOTO_CAP_BY: false, t: (k, v) => k === 'cap_by' ? 'Added by ' + v.name : k };
+  PHOTO_CAP_ALBUM: false, PHOTO_CAP_BY: 'off', t: (k, v) => k === 'cap_by' ? 'Added by ' + v.name : k };
 context.window.I18N = context.I18N;
 vm.createContext(context);
 vm.runInContext(part('  function portraitMeta(m) {', '  // the built-in scenes, your own'), context);
@@ -51,12 +51,14 @@ assert.strictEqual(context.photoMetaOf({ immich: true, imId: 'abc' }).country, '
 assert.strictEqual(context.photoMetaOf({ id: 'night' }), null);
 
 // the album and who added it, only when switched on (Home settings, Backgrounds)
-const withBy = { city: 'Aarhus', country: 'Denmark', date: '2023-07-14T16:32:10.000Z', tz: 'Europe/Copenhagen', album: 'Summer', by: 'Lene' };
+const withBy = { city: 'Aarhus', country: 'Denmark', date: '2023-07-14T16:32:10.000Z', tz: 'Europe/Copenhagen', album: 'Summer', by: 'Lene Marie Hansen' };
 assert.ok(!/Summer|Lene/.test(context.photoLine(withBy)), 'off: place and date only');
-context.PHOTO_CAP_ALBUM = true; context.PHOTO_CAP_BY = true;
-assert.ok(/ · Summer · Added by Lene$/.test(context.photoLine(withBy)), 'on: the album, then who added it: ' + context.photoLine(withBy));
+context.PHOTO_CAP_ALBUM = true; context.PHOTO_CAP_BY = 'full';
+assert.ok(/ · Summer · Added by Lene Marie Hansen$/.test(context.photoLine(withBy)), 'full name: ' + context.photoLine(withBy));
+context.PHOTO_CAP_BY = 'first';
+assert.ok(/ · Summer · Added by Lene$/.test(context.photoLine(withBy)), 'first name only: ' + context.photoLine(withBy));
 assert.ok(!/Added by/.test(context.photoLine({ city: 'Aarhus', album: 'Summer' })), 'no name known: nothing about it');
-context.PHOTO_CAP_ALBUM = false; context.PHOTO_CAP_BY = false;
+context.PHOTO_CAP_ALBUM = false; context.PHOTO_CAP_BY = 'off';
 
 // portrait: from the size as shown. The app (Immich.metaOf) already turned w and h by the EXIF orientation,
 // so the page never turns them again (turning twice made every upright phone photo look wide: no pairs)
