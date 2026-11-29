@@ -135,6 +135,19 @@ object Update {
     }
 
     /**
+     * After Android's installer put this version on over the last (BootReceiver, MY_PACKAGE_REPLACED): true once, when
+     * that update was started from this app in the last 15 minutes, so Couch TV is opened again.
+     */
+    fun reopenAfterUpdate(c: Context): Boolean {
+        val s = store(c)
+        val want = s.getString("reopen", "") ?: ""
+        val at = s.getLong("reopen_at", 0L)
+        if (want.isEmpty()) return false
+        s.edit().remove("reopen").remove("reopen_at").apply()
+        return want == BuildConfig.VERSION_NAME && System.currentTimeMillis() - at in 0..15 * 60_000L
+    }
+
+    /**
      * From HomeActivity.onResume: back from Android's "update this app?" screen without a word (Back), the try
      * counts as cancelled after a moment; back from the "install unknown apps" switch with it on, the note
      * asking for it goes. Then the weekly look, only when it is switched on and due.
@@ -234,7 +247,9 @@ object Update {
                 if (!viaAdb) {
                     // Android's installer: its screen asks; Result says how it went (the app is stopped on a yes)
                     try {
-                        store(app).edit().putString("pending", latest).commit()
+                        // reopen: Android's installer opens nothing afterwards, and on a Google TV Home then stays on
+                        // Google's home (already in front, so the watch sees nothing come forward). BootReceiver opens it.
+                        store(app).edit().putString("pending", latest).putString("reopen", latest).putLong("reopen_at", System.currentTimeMillis()).commit()
                         commit(app, file)
                         return@execute
                     } catch (x: Exception) {
@@ -262,7 +277,7 @@ object Update {
 
     private fun finish(c: Context, why: String) {
         asking = false
-        if (why.isNotEmpty()) store(c).edit().remove("pending").apply()
+        if (why.isNotEmpty()) store(c).edit().remove("pending").remove("reopen").apply()
         if (why == "other_key") store(c).edit().putString("other_key", store(c).getString("latest", "")).apply()
         if (why == "failed") failed = true   // the steps instead, until the next check
         busy = ""

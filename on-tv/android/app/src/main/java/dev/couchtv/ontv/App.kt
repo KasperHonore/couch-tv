@@ -318,6 +318,12 @@ class BootReceiver : BroadcastReceiver() {
             h.postDelayed({ HisenseAllow.rebindWatch(app) }, 8_000)
             h.postDelayed({ HisenseAllow.rebindWatch(app) }, 20_000)   // once more, for a slow TV (nothing happens when it is bound)
         }
+        // Updated by Android's installer from Couch TV itself: open it again (the installer opens nothing, and Home on a
+        // Google TV left on Google's home does nothing: the watch only acts on a home coming forward). After a few
+        // seconds, once the watch is bound again, so Android lets the app start its screen from the background.
+        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED && Update.reopenAfterUpdate(c)) {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ App.openHome() }, 4_000)
+        }
         // Xiaomi with "Couch TV in PatchWall's place": after a restart too (the screen-on receiver is not running yet then).
         if (i.action == Intent.ACTION_BOOT_COMPLETED) FireHome.onScreenOn()
     }
