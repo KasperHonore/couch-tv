@@ -85,6 +85,9 @@ class App : Application() {
             main.post { runCatching { c.startActivity(Intent(c, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
         }
 
+        /** Family fork (#9): the home, with Home settings open (a Remote buttons choice). */
+        fun openHomeSettings() { HomeActivity.settingsWanted = true; openHome() }
+
         fun setSleep(ends: Long?) {
             Now.sleepEnds = ends
             main.removeCallbacks(sleepFire)

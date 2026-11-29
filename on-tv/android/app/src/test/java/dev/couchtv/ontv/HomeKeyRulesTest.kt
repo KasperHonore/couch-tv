@@ -292,6 +292,30 @@ class HomeKeyRulesTest {
         assertFalse(HomeKeyRules.needed(googleHome = false, fireTv = false))
     }
 
+    // family fork (#7): a BenQ GP520 lists the watch but never binds it, and Home opens Couch TV anyway
+    @Test fun noScreenAsksForAWatchTheTvDoesNotNeed() {
+        // the watch APK, not bound, the grant: before #7 this offered the one press again and again
+        assertEquals("hidden", HomeKeyRules.view(true, true, bound = false, homeOn = true, busy = false, link = true, canWriteSecure = true, notNeeded = true))
+        assertEquals("ready", HomeKeyRules.view(true, true, bound = false, homeOn = true, busy = false, link = true, canWriteSecure = true, notNeeded = false))
+        // a working watch still says done, and a running press still says busy
+        assertEquals("done", HomeKeyRules.view(true, true, bound = true, homeOn = true, busy = false, link = true, canWriteSecure = true, notNeeded = true))
+        assertEquals("busy", HomeKeyRules.view(true, true, false, true, busy = true, link = true, canWriteSecure = true, notNeeded = true))
+        assertTrue(HomeKeyRules.watchNotNeeded(held = true, googleHomesOff = true, fireTv = false, keysWanted = false))
+        assertFalse(HomeKeyRules.watchNotNeeded(held = false, googleHomesOff = true, fireTv = false, keysWanted = false))  // not the home
+        assertFalse(HomeKeyRules.watchNotNeeded(held = true, googleHomesOff = false, fireTv = false, keysWanted = false))  // a Google home on
+        assertFalse(HomeKeyRules.watchNotNeeded(held = true, googleHomesOff = true, fireTv = true, keysWanted = false))    // Fire TV
+        assertFalse(HomeKeyRules.watchNotNeeded(held = true, googleHomesOff = true, fireTv = false, keysWanted = true))   // the YouTube button, PatchWall
+    }
+
+    @Test fun listedButNotBound() {
+        val pkg = "dev.couchtv.ontv"
+        val benq = "com.sdmc.remotecontrolservice/.service.SdmcAccessibilityService:dev.couchtv.ontv/dev.couchtv.ontv.WatchService"
+        assertTrue(HomeKeyRules.listedNotBound(benq, pkg, connected = false))
+        assertFalse(HomeKeyRules.listedNotBound(benq, pkg, connected = true))
+        assertFalse(HomeKeyRules.listedNotBound("com.sdmc.remotecontrolservice/.service.SdmcAccessibilityService", pkg, connected = false))
+        assertFalse(HomeKeyRules.listedNotBound(null, pkg, connected = false))
+    }
+
     @Test fun plainWords() {
         val all = listOf(HomeKeyRules.BUTTON, HomeKeyRules.READY, HomeKeyRules.READY_WATCH, HomeKeyRules.DONE, HomeKeyRules.STEPS, HomeKeyRules.STEPS_FIRE) +
             listOf("checking", "downloading", "installing", "switching").map { HomeKeyRules.busyWords(it, 40) } +

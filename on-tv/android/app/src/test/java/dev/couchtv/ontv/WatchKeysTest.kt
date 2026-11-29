@@ -44,11 +44,56 @@ class WatchKeysTest {
         assertEquals(Act.OPEN_HOME, d(KeyEvent.KEYCODE_HOME, up, home = true, lx = true))
     }
 
+    // Remote buttons (#9): a mapped button acts on release and wins over the built-in rules
+    @Test fun aMappedButtonActsOnReleaseAndSwallowsItsPress() {
+        fun m(key: Int, action: Int, canceled: Boolean = false, lx: Boolean = false) =
+            WatchKeys.decide(key, action, canceled, false, false, lx, mapped = "app:com.plexapp.android")
+        assertEquals(Act.SWALLOW, m(KeyEvent.KEYCODE_BUTTON_3, down))
+        assertEquals(Act.MAPPED, m(KeyEvent.KEYCODE_BUTTON_3, up))
+        assertEquals(Act.SWALLOW, m(KeyEvent.KEYCODE_BUTTON_3, up, canceled = true))
+        assertEquals(Act.MAPPED, m(KeyEvent.KEYCODE_BUTTON_3, up, lx = true))   // Plex, not YouTube
+        assertEquals(Act.PASS, WatchKeys.decide(KeyEvent.KEYCODE_BUTTON_4, up, false, false, false, true, mapped = null))
+        assertTrue(WatchKeys.wantsKeys(false, false, false, remap = true))
+    }
+
     @Test fun keysAreRequestedOnlyWhenSomethingIsCaught() {
         assertFalse(WatchKeys.wantsKeys(false, false, false))
         assertTrue(WatchKeys.wantsKeys(false, false, true))
         assertTrue(WatchKeys.wantsKeys(true, false, false))
         assertTrue(WatchKeys.wantsKeys(false, true, false))
+    }
+
+    // #8: BUTTON_3 is caught only where the global-key table gives it to launcherx
+    @Test fun youTubeButtonIsCaughtOnlyWhenLauncherxOwnsButton3() {
+        val lx = WatchKeys.LAUNCHERX
+        assertTrue(WatchKeys.catchesYouTube(true, lx, chromecast = false))       // owner launcherx, off
+        assertFalse(WatchKeys.catchesYouTube(false, lx, chromecast = true))      // launcherx on
+        assertFalse(WatchKeys.catchesYouTube(true, "com.mediatek.tv.service", chromecast = false))  // BenQ GP520
+        assertFalse(WatchKeys.catchesYouTube(true, "com.mediatek.tv.service", chromecast = true))
+        assertFalse(WatchKeys.catchesYouTube(true, null, chromecast = false))    // unknown owner: pass
+        assertTrue(WatchKeys.catchesYouTube(true, null, chromecast = true))      // unknown on a Chromecast: as #3
+    }
+
+    @Test fun button3OwnerComesFromTheGlobalKeyTable() {
+        val benq = listOf<Pair<String?, String?>>(
+            "KEYCODE_BUTTON_3" to "com.mediatek.tv.service/com.mediatek.hotkey.dispatcher.GlobalKeyReceiver",
+            "KEYCODE_BUTTON_4" to "com.mediatek.tv.service/com.mstar.netflixobserver.NetflixKeyReceiver",
+            "KEYCODE_GUIDE" to "com.google.android.apps.tv.launcherx/.GlobalKeyListener_Receiver")
+        assertEquals("com.mediatek.tv.service", WatchKeys.ownerIn(benq))
+        val chromecast = listOf<Pair<String?, String?>>(
+            "KEYCODE_BUTTON_3" to "com.google.android.apps.tv.launcherx/.GlobalKeyListener_Receiver",
+            "KEYCODE_BUTTON_4" to "com.google.android.apps.tv.chromecastservice/.Netflix")
+        assertEquals(WatchKeys.LAUNCHERX, WatchKeys.ownerIn(chromecast))
+        assertEquals(null, WatchKeys.ownerIn(benq.drop(1)))                       // BUTTON_3 not in the table
+        assertEquals(null, WatchKeys.ownerIn(listOf("KEYCODE_BUTTON_3" to null)))
+        assertEquals(null, WatchKeys.ownerIn(emptyList()))
+    }
+
+    @Test fun chromecastIsTheGoogleDongleOnly() {
+        assertTrue(WatchKeys.isChromecast("Google", "Chromecast"))
+        assertTrue(WatchKeys.isChromecast("Google", "Chromecast HD"))
+        assertFalse(WatchKeys.isChromecast("BenQ", "BenQGP01"))
+        assertFalse(WatchKeys.isChromecast("Google", "Google TV Streamer"))
     }
 
     @Test fun launcherxCountsAsOffOnlyWhenSwitchedOff() {

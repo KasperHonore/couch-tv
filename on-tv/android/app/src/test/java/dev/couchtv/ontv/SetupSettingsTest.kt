@@ -82,6 +82,7 @@ class SetupSettingsTest {
         assertEquals("none", SetupSettings.undoWatch(watchApk = true, watchRunning = false, canWriteSecure = false))
         assertTrue(SetupSettings.showWatchLine(watchApk = true, watching = false))
         assertFalse(SetupSettings.showWatchLine(watchApk = false, watching = false))
+        assertFalse(SetupSettings.showWatchLine(watchApk = true, watching = false, notNeeded = true))   // #7
     }
 
     @Test fun theSettingsWordsAreTheApprovedOnes() {

@@ -106,9 +106,10 @@ object HomeKeyRules {
      *  "steps"    no link: the computer steps and the QR code for them
      */
     fun view(needed: Boolean, watchApk: Boolean, bound: Boolean, homeOn: Boolean, busy: Boolean,
-             link: Boolean, canWriteSecure: Boolean): String = when {
+             link: Boolean, canWriteSecure: Boolean, notNeeded: Boolean = false): String = when {
         busy -> "busy"
         watchApk && bound && homeOn -> "done"
+        notNeeded -> "hidden"    // family fork (#7): Home already opens Couch TV here, the watch would add nothing
         !needed && !watchApk -> "hidden"
         link || (watchApk && canWriteSecure) -> "ready"
         else -> "steps"
@@ -163,6 +164,19 @@ object HomeKeyRules {
 
     /** Whether this TV needs the watch for the Home button: Google TV, a Google home by name, or a Fire TV. */
     fun needed(googleHome: Boolean, fireTv: Boolean) = googleHome || fireTv
+
+    /**
+     * Family fork (#7): the watch is not needed on this TV, so nothing asks for it. Couch TV holds Android's home,
+     * every Google home on the TV is switched off (so none can take the Home key or be opened by name), it is not a
+     * Fire TV, and nothing else wants the watch's keys ([keysWanted]: PatchWall, Hisense's Home, the YouTube button).
+     * Seen on a BenQ GP520 projector (SDMC on MediaTek, Android 11): the watch is listed in Android's settings but
+     * never bound, and Home opens Couch TV anyway, so "switch the watch on" was a hint nobody could act on.
+     */
+    fun watchNotNeeded(held: Boolean, googleHomesOff: Boolean, fireTv: Boolean, keysWanted: Boolean) =
+        held && googleHomesOff && !fireTv && !keysWanted
+
+    /** Family fork (#7): Android lists the watch as switched on, but it is not connected (some firmware binds only its own). */
+    fun listedNotBound(services: String?, pkg: String, connected: Boolean) = !connected && listed(services, pkg)
 
     /** The words for each state and error, English (the setup screen and the phone page; Home settings has them in every language). */
     const val BUTTON = "Make Home open Couch TV"

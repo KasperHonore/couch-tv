@@ -50,7 +50,18 @@ object HomeKey {
      */
     private fun watchOn() = HomeKeyRules.watching(WatchService.connected, FireHome.isFireTv, Build.VERSION.SDK_INT, FireHome.usageAllowed)
     private fun viewNow(app: Context, busy: Boolean) = HomeKeyRules.view(needed(app), watchApk(), watchOn(), App.homeEnabled(app), busy,
-        link() && !fireBlocked(), canWriteSecure(app))
+        link() && !fireBlocked(), canWriteSecure(app), watchNotNeeded(app))
+
+    /** Family fork (#7): Home already opens Couch TV and nothing wants the watch's keys, so no screen asks for the watch. */
+    fun watchNotNeeded(c: Context): Boolean {
+        val app = c.applicationContext
+        return App.homeEnabled(app) && HomeKeyRules.watchNotNeeded(HomeRole.held(app), HomeRole.googleHomesOff(app), FireHome.isFireTv,
+            WatchKeys.wantsKeys(FireHome.replacePatchWall, WatchService.isHisense, WatchKeys.youTubeCaught(app), RemoteButtons.wantsKeys()))
+    }
+
+    /** Family fork (#7): Android lists the watch as on, but it never connected (a BenQ GP520 binds only the vendor's service). */
+    private fun listedNotBound(c: Context) = HomeKeyRules.listedNotBound(
+        runCatching { Settings.Secure.getString(c.contentResolver, "enabled_accessibility_services") }.getOrNull(), c.packageName, WatchService.connected)
 
     fun state(c: Context): String {
         val app = c.applicationContext
@@ -77,6 +88,7 @@ object HomeKey {
             .put("button", HomeKeyRules.BUTTON)
             .put("words", words)
             .put("watch_apk", watchApk()).put("watch", watchOn()).put("home_on", App.homeEnabled(app))
+            .put("watch_listed_not_bound", watchApk() && listedNotBound(app)).put("watch_not_needed", watchNotNeeded(app))
             .put("fire_tv", FireHome.isFireTv).put("fire_blocked", fire)
             .put("help_url", HomeKeyRules.HELP_URL)
             .put("steps", JSONArray(HomeKeyRules.steps(FireHome.isFireTv)))

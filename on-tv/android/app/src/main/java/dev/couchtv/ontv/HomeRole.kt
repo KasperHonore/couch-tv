@@ -36,6 +36,17 @@ object HomeRole {
         c.packageManager.getPackageInfo(ANDROID_TV_HOME, 0); true
     } catch (e: Exception) { false }
 
+    /**
+     * Family fork (#7): at least one Google home is installed, and every one installed is switched off
+     * (by the owner, `pm disable-user`), so neither can take the Home key or be opened by name.
+     */
+    fun googleHomesOff(c: Context): Boolean {
+        val enabled = listOf(GOOGLE_TV_LAUNCHER, ANDROID_TV_HOME).mapNotNull { p ->
+            runCatching { c.packageManager.getApplicationInfo(p, PackageManager.MATCH_DISABLED_COMPONENTS).enabled }.getOrNull()
+        }
+        return enabled.isNotEmpty() && enabled.none { it }
+    }
+
     /** Whether Android lists this app's home alias as a home now (it takes a moment after the alias is switched on). */
     fun aliasListed(c: Context): Boolean = try {
         c.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
