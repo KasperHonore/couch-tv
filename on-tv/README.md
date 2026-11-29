@@ -221,7 +221,8 @@ remote's voice button stops working (Google's assistant ends at once with `Accou
 search or Ask. Switching the setup app back on alone does not bring voice back: Google's assistant needs `launcherx`
 (checked on the Chromecast, 29 Nov 2026). **Undo:** Switch the Google home back on (the same places), or Undo Couch TV,
 which does that first; the undo also restarts the assistant, which otherwise keeps failing until it starts again.
-Details: [docs/FAMILY-FORK.md](../docs/FAMILY-FORK.md).
+Details: [docs/FAMILY-FORK.md](../docs/FAMILY-FORK.md). Setting up another Chromecast this way, step by step:
+[docs/CHROMECAST-GOOGLE-HOME-OFF.md](../docs/CHROMECAST-GOOGLE-HOME-OFF.md).
 
 ### Fire TV (Fire OS)
 

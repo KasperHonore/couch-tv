@@ -113,6 +113,8 @@ never to. The owner chose otherwise for the family's Chromecast with Google TV 4
   from the Google home (not yet confirmed by switching `launcherx` back on).
   The mic does not arrive as a key Couch TV could catch, so voice goes through the phone remote's search or Ask. Not a
   cost: the remote's YouTube button, which Couch TV handles itself (#3).
+- **Another Chromecast:** the tested order, from dumbtv's cleanup to the Google home off, is in
+  [CHROMECAST-GOOGLE-HOME-OFF.md](CHROMECAST-GOOGLE-HOME-OFF.md).
 - **Merges:** upstream's `reenableStockHome()`, `setHomeEnabled()` and `POST /api/home` keep the family's guard lines.
 
 ## More variants later (a "homelab" build, say)

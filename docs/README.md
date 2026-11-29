@@ -71,3 +71,10 @@ Every couch-tv guide in one place, grouped by what you want to do.
 | [sync/README.md](../sync/README.md) | The tester's notes for two TVs, one show: how it works inside and every measurement |
 | [tests/fake-player/README.md](../tests/fake-player/README.md) | A tiny Android app for the Keep watching simulation (tests only, never shipped) |
 | [tv-home/web/backgrounds/CREDITS.md](../tv-home/web/backgrounds/CREDITS.md) | The background photos: place, photographer, licence and source |
+
+## Family fork only
+
+| Guide | What it is for |
+|---|---|
+| [FAMILY-FORK.md](FAMILY-FORK.md) | How the family fork (KasperHonore/couch-tv) stays a fork: branches, merging upstream, versions and releases |
+| [CHROMECAST-GOOGLE-HOME-OFF.md](CHROMECAST-GOOGLE-HOME-OFF.md) | Set up another Chromecast with Google TV with Couch TV as the only home and the Google home switched off |
