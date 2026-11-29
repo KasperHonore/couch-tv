@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Window changes only: no content reading, no feedback. canRequestFilterKeyEvents is the capability
-     for one opt-in Xiaomi case (WatchService.onKeyEvent): the service asks for key events at run
-     time only when "Couch TV in PatchWall's place" is on, and then acts on the PatchWall button alone. -->
+     for a few cases (WatchService.onKeyEvent, WatchKeys): the service asks for key events at run time
+     only when one applies, and acts on that one key alone: the PatchWall button with "Couch TV in
+     PatchWall's place" on (Xiaomi), Home on a Hisense, and the YouTube button while Google TV's home
+     (launcherx) is switched off (family fork #3). -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"

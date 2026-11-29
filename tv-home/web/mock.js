@@ -350,6 +350,27 @@
     };
   }
 
+  // ---------- Google home off (family fork #2, the on-TV app's GoogleHome.kt), for ?googlehome=ready|off|fail ----------
+  if (arg("googlehome")) {
+    var ghKind = arg("googlehome");
+    var ghs = { view: ghKind === "fail" ? "ready" : ghKind, phase: "", error: "" };
+    var ghTell = function () { if (window.tv && window.tv.googlehome) window.tv.googlehome(); };
+    var ghRun = function (phase, next) {
+      ghs.error = ""; ghs.view = "busy"; ghs.phase = phase; ghTell();
+      setTimeout(function () {
+        ghs.phase = "";
+        if (ghKind === "fail") { ghs.view = phase === "off" ? "ready" : "off"; ghs.error = phase === "off" ? "off_failed" : "on_failed"; }
+        else ghs.view = next;
+        ghTell();
+      }, 1200);
+    };
+    window.MOCK_GOOGLEHOME = {
+      state: function () { return JSON.stringify(ghs); },
+      off: function () { if (ghs.view === "ready") ghRun("off", "off"); },
+      on: function () { if (ghs.view === "off") ghRun("on", "ready"); }
+    };
+  }
+
   // ---------- the TV's apps ----------
   var apps = [
     ["com.google.android.youtube.tv", "YouTube", "#f2f2f2"], ["com.netflix.ninja", "Netflix", "#ffffff"],

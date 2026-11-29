@@ -79,9 +79,41 @@ upstream version, start again at `.1`. The TV only installs a higher `versionCod
 - **Only home guard** (issue #1, `HomeGuard.kt`): `App.setHomeEnabled(off)` is refused while Couch TV is the only HOME
   left (Google's home and setup app switched off; FallbackHome and setup wizards do not count). Setup says it stays on,
   `POST /api/home {"on": false}` answers 409 `only_home`. Opt in by switching Google's home off; upstream's rule stays the default.
+- **Google home off** (#2, #4; `GoogleHome.kt`, `GoogleHomeRules.kt`): an opt-in way round upstream's "never switch off the
+  Google TV home", described below.
 - `scripts/privacy-scan.sh` allows plex.tv's `api/home/users` path and the made-up example addresses in the tests.
 
 Background and decisions: `docs/PRODUCT_SPECIFICATION.md` and `docs/SPEC-GAP-ANALYSIS.md`.
+
+## Google home off (#2, #4)
+
+Upstream's rule stays the default: the app never switches the Google TV home off by itself, and AGENTS.md still says
+never to. The owner chose otherwise for the family's Chromecast with Google TV 4K (Android 14): with `launcherx` and
+`setupwraith` disabled for user 0, Couch TV's `.HomeAlias` is the only real home. Two cold reboots there went
+`FallbackHome`, then Couch TV, with an empty crash buffer and about 200 MB more memory free.
+
+- **The setting:** `google_home_off` in Store, off by default. While it is on, `BridgeService.reenableStockHome()` (App.kt)
+  does nothing (it logs why), `App.setHomeEnabled(false)` keeps Couch TV's home on, and `POST /api/home {"on": false}`
+  answers 409. The page also treats the Google home as off when `launcherx` is found disabled, so the undo still shows
+  after the setting is lost with the app's data (a reinstall or Clear data loses the setting, and then the next start
+  with the ADB link switches both back on, as upstream does).
+- **The action, Switch the Google home off:** Setup (Settings, Undo Couch TV), Home settings, About (`window.TVGH`), and
+  `GET`/`POST /api/googlehome` (`{"off": true}`, JSON only, a paired phone). Offered only on a Google TV (`launcherx`
+  installed), the Home button (watch) build, Couch TV's own ADB link connected, and `.HomeAlias` on and holding the home.
+  OK twice runs over `Adb.shell`, in the tested order: `cmd package set-home-activity <package>/.HomeAlias`,
+  `pm disable-user --user 0 com.google.android.tungsten.setupwraith`, `pm disable-user --user 0
+  com.google.android.apps.tv.launcherx`. Each line is checked from what Android prints; on a failure it stops, switches
+  back on whatever it already switched off (the last first) and says so. The setting is saved only after all three
+  worked. No other package is ever touched.
+- **The undo, Switch the Google home back on:** `pm enable --user 0` for `launcherx`, then `setupwraith` (both are tried),
+  and the setting clears once both worked. Undo Couch TV does this first and stops if it fails, so the TV is never left
+  with no home.
+- **The cost (#4):** the remote's voice button stops working. `com.google.android.katniss` takes the microphone (the green
+  dot), logs `AccountIdMissing` and ends the session about 5 ms later, most likely because the assistant's account comes
+  from the Google home (not yet confirmed by switching `launcherx` back on).
+  The mic does not arrive as a key Couch TV could catch, so voice goes through the phone remote's search or Ask. Not a
+  cost: the remote's YouTube button, which Couch TV handles itself (#3).
+- **Merges:** upstream's `reenableStockHome()`, `setHomeEnabled()` and `POST /api/home` keep the family's guard lines.
 
 ## More variants later (a "homelab" build, say)
 

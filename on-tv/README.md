@@ -208,6 +208,21 @@ adb shell pm enable com.google.android.tungsten.setupwraith
 
 The app never switches anything off by itself.
 
+### Google home off (family fork only)
+
+The family fork (KasperHonore/couch-tv) adds one opt-in exception, tested on a Chromecast with Google TV 4K (Android 14):
+**Switch the Google home off** under Settings, Undo Couch TV on the setup screen, in Home settings, About, and over the
+phone API (`GET`/`POST /api/googlehome`, `{"off": true}` or `false`; the phone page has no button for it yet). It shows only on a Google TV (`launcherx`) with the
+Home button version, Couch TV's own link to the TV connected, and Couch TV already the home. OK twice runs, over that
+link, `cmd package set-home-activity <this app>/.HomeAlias`, `pm disable-user --user 0 com.google.android.tungsten.setupwraith`,
+then `pm disable-user --user 0 com.google.android.apps.tv.launcherx`; a failure switches back on whatever it switched off.
+While it is on, the app no longer switches those two back on at start, and Couch TV's home stays on. **The cost:** the
+remote's voice button stops working (Google's assistant ends at once with `AccountIdMissing`), so use the phone remote's
+search or Ask. Switching the setup app back on alone does not bring voice back: Google's assistant needs `launcherx`
+(checked on the Chromecast, 29 Nov 2026). **Undo:** Switch the Google home back on (the same places), or Undo Couch TV,
+which does that first; the undo also restarts the assistant, which otherwise keeps failing until it starts again.
+Details: [docs/FAMILY-FORK.md](../docs/FAMILY-FORK.md).
+
 ### Fire TV (Fire OS)
 
 Step by step on a Fire TV Stick, with the things that will save you time: [docs/FIRE-TV-STICK.md](../docs/FIRE-TV-STICK.md).

@@ -122,6 +122,8 @@ class App : Application() {
          * (HomeGuard, family issue #1): the alias then stays as it is. On is never refused. True when done.
          */
         fun setHomeEnabled(c: Context, on: Boolean): Boolean {
+            // family fork (#2): with the Google home off, Couch TV is the TV's only home, so it stays on until the Google home is back
+            if (!on && runCatching { GoogleHome.isOff(c) }.getOrDefault(false)) { Log.w("couchtv", "home kept on: the Google home is off"); return false }
             if (!on && homeEnabled(c) && !HomeGuard.mayTurnOff(otherHomes(c), c.packageName)) {
                 Log.w("couchtv", "home alias stays on: ${HomeGuard.ONLY_HOME} (no other home on this TV)")
                 return false
@@ -185,6 +187,8 @@ class BridgeService : Service() {
      * If ADB is not connected yet, the next start tries again.
      */
     private fun reenableStockHome() {
+        // family fork (#2): the Google home was switched off on purpose (GoogleHome.kt), so it stays off
+        if (Store.bool(GoogleHomeRules.KEY)) { Log.i("couchtv", "stock home left off: Google home off is on (GoogleHome.kt)"); return }
         if (Store.bool("stock_home_reenabled") || !Adb.connected) return
         runCatching {
             val off = Adb.shell("pm list packages -d", 10_000).lines().map { it.removePrefix("package:").trim() }
