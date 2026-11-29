@@ -78,7 +78,7 @@ upstream version, start again at `.1`. The TV only installs a higher `versionCod
   off, the Home button watch catches `KEYCODE_BUTTON_3` (Android hands it to launcherx) and opens YouTube itself. Watch build only, with the Home button watch on.
 - **Remote buttons** (#9; `RemoteButtons.kt`, `RemoteButtonsRules.kt`, `RemoteProfiles.kt`, app.js `rb*`): Home settings,
   Remote and buttons, Remote buttons. Learn a button, pick what it does; kept per remote (vendor:product, key, scan code).
-  The BenQ GP520 remote has its own line art (`RB_BENQ`, positions from its manual's page 21). The watch filters keys only
+  The BenQ GP520 remote (`RB_BENQ`, positions from its manual's page 21) and the Chromecast Voice Remote G9N9N (`RB_CHROMECAST`) have their own line art (`RB_REMOTES`). On the Chromecast only YouTube and Netflix can change: Input is infrared to the TV, and Android takes the Assistant button (`KEY_SEARCH`) before the watch's key filter. The watch filters keys only
   while a button is set or being learned. The YouTube button (#3) is caught only where `BUTTON_3` is launcherx's global
   key (#8), and no screen asks for the watch where Couch TV already holds Home with every Google home off (#7).
 - **Only home guard** (issue #1, `HomeGuard.kt`): `App.setHomeEnabled(off)` is refused while Couch TV is the only HOME

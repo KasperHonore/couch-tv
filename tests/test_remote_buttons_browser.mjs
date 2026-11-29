@@ -69,8 +69,9 @@ async function open(kind) {
 // ---- 1 and 2: the Chromecast ----
 {
   const page = await open("chromecast");
-  ok(/Chromecast remote/.test(await rows(page)), "the Chromecast remote's drawing");
-  ok(await page.evaluate(() => !!document.querySelector(".sqr img.sqr-img")), "drawn as a picture");
+  ok(await page.evaluate(() => { const p = document.getElementById("rb-art"); return !!p && !p.hidden && /Chromecast remote/.test(p.querySelector("img").alt); }),
+    "the Chromecast remote's own line art, beside the list");
+  ok(await page.evaluate(() => !document.querySelector(".sqr img.sqr-img")), "and no placeholder drawing in the list");
   ok(/No buttons changed yet/.test(await rows(page)), "nothing changed yet");
   await focusRow(page, /^Change a button/);
   await page.keyboard.press("Enter"); await page.waitForTimeout(200);
@@ -83,6 +84,14 @@ async function open(kind) {
   const r = await rows(page);
   ok(/Changed buttons/.test(r) && /YouTube.*Open the Couch TV home/.test(r), "back on the page: YouTube opens the Couch TV home");
   ok(/Saved/.test(await title(page)), "and it says it is saved");
+  const cc = await page.evaluate(() => {
+    const p = document.getElementById("rb-art"), i = p && p.querySelector("img");
+    return { text: p && !p.hidden ? p.textContent : "", svg: i ? decodeURIComponent(i.getAttribute("src").split(",")[1]) : "" };
+  });
+  ok(/YouTube/.test(cc.text) && /Open the Couch TV home/.test(cc.text) && (cc.svg.match(/#f2c14e"/g) || []).length >= 2,
+    "the drawing lights YouTube, labelled with what it does now");
+  ok(/viewBox="8 6 64 138"/.test(cc.svg) && /YouTube/.test(cc.svg) && /NETFLIX/.test(cc.svg), "drawn as the Chromecast remote, not the BenQ");
+  if (process.env.SHOT_CC) await page.screenshot({ path: process.env.SHOT_CC });
   // back to Default
   await focusRow(page, /^YouTube/);
   await page.keyboard.press("Enter"); await page.waitForTimeout(300);

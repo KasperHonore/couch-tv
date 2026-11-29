@@ -13,8 +13,8 @@ android {
         // Family build (fork KasperHonore/couch-tv): upstream's versionName plus a fourth number of our own,
         // and versionCode = 100 x upstream's code + that number, so every release here is higher than the last.
         // Upstream 0.13.18 (31) -> 0.13.18.1 (3101); after merging upstream 0.13.19 (32) -> 0.13.19.1 (3201).
-        versionCode = 3203
-        versionName = "0.13.19.3"
+        versionCode = 3204
+        versionName = "0.13.19.4"
     }
     buildFeatures { buildConfig = true }
     // Test builds: when COUCHTV_KEYSTORE names a keystore (a debug-style key, alias androiddebugkey,
