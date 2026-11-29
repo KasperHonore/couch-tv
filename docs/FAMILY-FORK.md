@@ -75,7 +75,10 @@ upstream version, start again at `.1`. The TV only installs a higher `versionCod
 - **Households and profiles** (Phase 1: `Household.kt`, `Effective.kt`, `Session.kt`), People in Home settings.
 - **Danish** throughout, including the Immich phone page.
 - **YouTube button with launcherx off** (#3, `WatchKeys.kt`, `WatchService.kt`): while Google TV's home is switched
-  off, the Home button watch catches `KEYCODE_BUTTON_3` (Android hands it to launcherx) and opens YouTube itself.
+  off, the Home button watch catches `KEYCODE_BUTTON_3` (Android hands it to launcherx) and opens YouTube itself. Watch build only, with the Home button watch on.
+- **Only home guard** (issue #1, `HomeGuard.kt`): `App.setHomeEnabled(off)` is refused while Couch TV is the only HOME
+  left (Google's home and setup app switched off; FallbackHome and setup wizards do not count). Setup says it stays on,
+  `POST /api/home {"on": false}` answers 409 `only_home`. Opt in by switching Google's home off; upstream's rule stays the default.
 - `scripts/privacy-scan.sh` allows plex.tv's `api/home/users` path and the made-up example addresses in the tests.
 
 Background and decisions: `docs/PRODUCT_SPECIFICATION.md` and `docs/SPEC-GAP-ANALYSIS.md`.
