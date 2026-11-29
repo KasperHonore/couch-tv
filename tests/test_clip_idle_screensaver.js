@@ -30,7 +30,7 @@ function run(opts) {
     HOME: {},
     isQuietHours: () => false,
     clipsIdle: false, clipIdleTimer: null,
-    screenOffActive: false, idleAmbientActive: false,
+    screenOffActive: false, idleAmbientActive: false, FRAME: false,
     document: { hidden: false },
     window: { Soundscape: opts.sound ? { current: () => opts.sound } : undefined },
     TV: { canStartScreensaver: () => true, startScreensaver: () => { calls.start++; } },

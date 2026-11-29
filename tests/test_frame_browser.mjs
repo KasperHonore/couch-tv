@@ -94,13 +94,13 @@ try {
     ok((await kept(page)) === false, "kept off");
     await page.close();
   }
-  // ---- a computer at home (not the on-TV app): the people first, as before
+  // ---- a computer at home (not the on-TV app): upstream's default, the main content (keep watching) first
   {
     const page = await ctx.newPage();
     await page.goto(BASE + "?mock=1&reset=1"); await page.evaluate(() => localStorage.clear());
     await page.goto(BASE + "?mock=1");
     await page.waitForFunction(() => window.tv && document.querySelectorAll("#grid .app").length > 2); await page.waitForTimeout(1200);
-    ok((await where(page)) === "people", "away from the on-TV app the start stays on the people (" + (await where(page)) + ")");
+    ok((await where(page)) === "shelf:0", "away from the on-TV app the start is upstream's: the first card (" + (await where(page)) + ")");
     await page.close();
   }
 } catch (e) { fails++; console.log("FAIL " + (e && e.stack || e)); }

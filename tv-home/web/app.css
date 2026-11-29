@@ -400,6 +400,7 @@ html.still .tile.focus .face, html.still .tile.focus .face::after { animation: n
 .s-water .gclock.under .rim { -webkit-text-stroke-color: rgba(170, 240, 255, 0.5); }
 /* 3 Fog: a big dark clock on the left, sinking into the misty hills */
 .s-fog .gclock { left: 6rem; right: auto; top: 10.75rem; font-size: 29.375rem; text-align: left; filter: none; }
+.s-fog .clock-seconds { vertical-align: 0.72em; }
 .s-fog .gclock .fill { filter: brightness(0.46) saturate(0.8) contrast(1.1); opacity: 0.8; }
 .s-fog .gclock .rim { color: transparent; -webkit-text-stroke-color: rgba(255, 255, 255, 0.6); }
 .s-fog .gclock .sheen { display: none; }
@@ -3070,6 +3071,12 @@ html.shabbat-mode .date { color: #fff1d6; }
 html.lighter .sg-c::before { animation: none; }
 html.lighter.shabbat-mode .bg, html.lighter.shabbat-mode .scenes, html.lighter.shabbat-mode .bgvid { filter: none; }
 @media (prefers-reduced-motion: reduce) { .sg-c::before { animation: none; } }
+
+/* fix-1129: sharp vector logos (app-logos.js) on Classic's badge, and the Loop look's corner badge and plate icon, in place of the small PNG */
+.show .badge.vl { display: flex; align-items: center; justify-content: center; background: rgba(18, 18, 24, 0.86); }
+.show .badge.vl .alogo, .lcard .vl .alogo { display: block; flex: none; color: #fff; }
+.lcard .lbadge.vl { display: flex; align-items: center; justify-content: center; background: rgba(18, 18, 24, 0.86); object-fit: initial; }
+.lcard .picon.vl { display: flex; align-items: center; justify-content: center; width: auto; height: auto; border-radius: 0; }
 
 /* ==== redesign: tokens ==== */
 /* The new layout (html.redesign, set by syncRedesign() in app.js when redesignOn(): topGear() and not Loop, the

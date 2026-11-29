@@ -47,6 +47,7 @@
   var CACHE_KEY = "tvhome.cache.v2";
   // Every word on screen comes from i18n.js, in the language picked in Home settings.
   var t = window.I18N ? window.I18N.t : function (k) { return k; };
+  var dg = window.I18N && window.I18N.digits ? window.I18N.digits : function (s) { return String(s == null ? "" : s); };
   var tBridge = window.I18N && window.I18N.tBridge ? window.I18N.tBridge : function (key, vars, fallback) {
     var said = key ? t(key, vars) : fallback;
     return !key || said === key ? fallback : said;
@@ -84,6 +85,7 @@
   // LOOP: the Loop look, laid out like Night (NIGHT stays true in it), see setLook()
   var THEME = "night", NIGHT = true, OLED = false, LOOP = false, CLOCK24 = false;
   var CLOCK_SECONDS = false, clockSecondsTimer = null;
+  var DIGITS = false;   // Arabic-Indic digits for the clock, date and widget numbers (home.digits "arab")
   // OLED burn-in protection: micro-shift (±2px) every 60 seconds in the OLED look. The Smart Idle
   // ambient clock uses wider steps (±4px) while it is on screen.
   var OLED_SHIFT_STEPS = [[0,0], [1,1], [-1,1], [2,-1], [-1,-1], [1,-2], [-2,0], [0,1]];
@@ -136,7 +138,7 @@
   var FRAME = false, FRAME_IDLE_S = 15;
   var WX_AMBIENT = true, WX_SUN_GRADE = true;
   // Now playing (#31), on unless switched off; the navigation sound: system, soft or off (#32)
-  var NP_ON = true, KW_ON = true, SOUND_STYLE = "system", START_FOCUS = "people",
+  var NP_ON = true, KW_ON = true, SOUND_STYLE = "system", START_FOCUS = "keep_watching",
     SPOTIFY = {
       enabled: false, show_card: true, controls: true, seek_seconds: 10, hide_idle: false,
       title_mode: "pingpong", show_app: true, align: "classic", mini_align: "classic", mini_art: "wide",
@@ -1083,7 +1085,7 @@
     // the song playing on this TV with no computer: Spotify when config.json asks (spotify_player), or any music app once the TV has
     // given Couch TV media session access (Couch TV Setup grants it from the computer; TV.musicAccess, lane D 28 Nov 2026)
     LOCAL_SPOTIFY = !!(OFFLINE && !STANDALONE && TV && TV.spotifyMusic && (HOME.spotify_player === true || musicAccess()));
-    document.documentElement.classList.toggle("spotify-row", LOCAL_SPOTIFY);
+    spotifyRow();
     // config.json's spotify block, with each key Home settings saved on top: one saved row (Card alignment, say)
     // never hides the rest of config.json's block, such as enabled
     var spRaw = {}, spSrc = [(CFG && CFG.spotify) || {}, ST.spotify || {}];
@@ -1130,8 +1132,9 @@
     document.documentElement.classList.toggle("glass-icons", GLASS_ICONS);
     GLASS_AMT = glassAmount();
     CLOCK_LIQUID = (ST.clock_style || HOME.clock_style) === "liquid";
-    // the on-TV app starts on the first app (the owner, 29 Nov 2026); elsewhere on the people, as before
-    START_FOCUS = ["people", "apps", "keep_watching"].indexOf(ST.start_focus || HOME.start_focus) >= 0 ? (ST.start_focus || HOME.start_focus) : ON_TV ? "apps" : "people";
+    // the on-TV app starts on the first app (the family build, the owner, 29 Nov 2026); elsewhere upstream's default,
+    // main content first (emu-send 1128 finding 5); people stays a choice in Home settings
+    START_FOCUS = ["people", "apps", "keep_watching"].indexOf(ST.start_focus || HOME.start_focus) >= 0 ? (ST.start_focus || HOME.start_focus) : ON_TV ? "apps" : "keep_watching";
     glassClasses();
     // a link set in Home settings wins over home.video_url; one from config.json alone means on
     VIDEO_URL = typeof ST.video_url === "string" ? ST.video_url : typeof HOME.video_url === "string" ? HOME.video_url : "";
@@ -1147,6 +1150,8 @@
     if (smartOn()) DOCK_APPS = Math.min(DOCK_APPS, 9);   // the Smart home tile takes one place in the dock
     CLOCK24 = clock24();
     CLOCK_SECONDS = typeof ST.clock_seconds === "boolean" ? ST.clock_seconds : HOME.clock_seconds === true;
+    DIGITS = (ST.digits || HOME.digits) === "arab";
+    if (window.I18N && window.I18N.setDigits) window.I18N.setDigits(DIGITS);
     (Array.isArray(HOME.hide_packages) ? HOME.hide_packages : []).forEach(function (p) {
       if (typeof p === "string" && HIDDEN.indexOf(p) < 0) HIDDEN.push(p);
     });
@@ -1410,6 +1415,14 @@
     return { html: window.APP_LOGOS.svg(id, word ? 2.75 : 1.75, word ? 7.5 : 6), word: word };
   }
 
+  // The same vector logo as a small mark on a card: a span of class `cls` holding the logo (white) within maxH x maxW rem, or the
+  // app's picture where the app has no vector logo (fix-1129: the Loop look's plate icon and corner badge, and Classic's badge).
+  function logoMark(pkg, cls, maxH, maxW, imgErr) {
+    var ic = pkg ? iconUrl(pkg) : null, id = pkg && window.COUCHTV_APP_LOGOS !== false && window.APP_LOGOS && window.CouchApps ? window.CouchApps.idOf(pkg) : null;
+    if (id && window.APP_LOGOS.has(id)) return '<span class="' + cls + ' vl">' + window.APP_LOGOS.svg(id, maxH, maxW) + "</span>";
+    return ic ? '<img class="' + cls + '" src="' + esc(ic) + '" alt="" data-err="' + imgErr + '">' : "";
+  }
+
   // ---------------- the photo, the clock and the big title ----------------
   // Free Creative Commons photos (backgrounds/CREDITS.md), in the order they rotate.
   var PHOTOS = [
@@ -1495,7 +1508,7 @@
   }
 
   // Open-Meteo gives Celsius; Fahrenheit is worked out here when Home settings asks for it.
-  function tempText(c) { return WX_F ? Math.round(c * 9 / 5 + 32) + "°F" : c + "°"; }
+  function tempText(c) { return dg(WX_F ? Math.round(c * 9 / 5 + 32) + "°F" : c + "°"); }
   function wxText(w) { var k = WMO_KEY[w.code]; return k ? t(k) : (w.text || ""); }
 
   // The town as the home draws it: only the place's own name, the part before the first comma
@@ -1511,7 +1524,7 @@
   var clockMinute = "";
   function secondsText(d) {
     var s = d.getSeconds();
-    return ":" + (s < 10 ? "0" : "") + s;
+    return dg(":" + (s < 10 ? "0" : "") + s);
   }
   function secondsMarkup(d) {
     return CLOCK_SECONDS ? '<span class="clock-seconds">' + secondsText(d) + "</span>" : "";
@@ -1547,7 +1560,7 @@
     var mm = (m < 10 ? "0" : "") + m;
     var CD = typeof CouchDesign !== "undefined" && CouchDesign.on() ? CouchDesign : null;
     var c24 = CD ? CD.clock24(CLOCK24) : CLOCK24;   // a design's clock format wins (design.js)
-    var hm = c24 ? (h < 10 ? "0" : "") + h + ":" + mm : (h % 12 || 12) + ":" + mm;
+    var hm = dg(c24 ? (h < 10 ? "0" : "") + h + ":" + mm : (h % 12 || 12) + ":" + mm);
     var clockText = hm + secondsMarkup(d) + (c24 ? "" : "<small>" + esc(h < 12 ? t("am") : t("pm")) + "</small>");
     $("time").innerHTML = clockText;
     var loc = window.I18N ? window.I18N.locale() : "en-AU";
@@ -1556,6 +1569,7 @@
     if (lang !== "ro") day = day.replace(",", "");
     day = day.charAt(0).toUpperCase() + day.slice(1);   // "lunes 27 de octubre" starts a line on screen
     if (CD) day = CD.day(d, day, loc);   // a design's date format (design.js)
+    day = dg(day);
     var w = NIGHT && WX_SHOW && data.weather && data.weather.temp != null ? data.weather : null;
     var place = w ? weatherPlace() : "";
     // a long town name ends in "..." (.wx-town, app.css), never pushing the line past the screen
@@ -4048,9 +4062,18 @@
     else sec.style.removeProperty("--np-lift");
   }
 
+  // The TV's Spotify row layout (a smaller clock moved right, the row and the dock around the card) only
+  // while its card is on screen. Music access alone turns LOCAL_SPOTIFY on (Lane D), so with nothing
+  // playing the clock sat over the date and the row made room for a card that was not there (#361).
+  function spotifyRow() {
+    var np = $("np");
+    document.documentElement.classList.toggle("spotify-row", !!(LOCAL_SPOTIFY && np && np.classList.contains("on")));
+  }
+
   function renderNp() {
     var el = $("np"), on = npVisible();
     el.classList.toggle("on", on);
+    spotifyRow();
     if (LOOP) $("shelf-section").classList.toggle("empty", !rowHasCards() && !CARDS.length);
     else if (NIGHT) {
       var anyone = rowHasCards() && rdShelfHas();
@@ -5958,8 +5981,8 @@
         var art = slim(it.backdrop || it.poster), pkg = it.app && it.app.package, ic = pkg ? iconUrl(pkg) : null;
         // a picture that fails is asked for again (#274), through data-err as in the other looks, never inline onerror
         var inner = art ? '<img class="thumb" src="' + esc(art) + '" alt="" decoding="async" data-err="kwretry">' +
-            (ic ? '<img class="lbadge" src="' + esc(ic) + '" alt="" data-err="remove">' : "")
-          : (ic ? '<img class="picon" src="' + esc(ic) + '" alt="" data-err="remove">' : "");
+            logoMark(pkg, "lbadge", 0.85, 1.05, "remove")
+          : logoMark(pkg, "picon", 1.7, 2.2, "remove");
         return '<div class="tile lcard' + plexCls(it) + '"><div class="lthumb' + (art ? "" : " plate") + '">' + inner +
           (barOf(it) ? '<span class="lbar"><i style="width:' + Math.round(barOf(it) * 100) + '%"></i></span>' : "") +
           "</div><b>" + esc(it.title) + "</b><i>" + esc(loopSub(it)) + "</i></div>";
@@ -5995,7 +6018,7 @@
     track.innerHTML = data.shows.map(function (it) {
       var art = slim(it.backdrop || it.poster);
       var pkg = it.app && it.app.package;
-      var badge = pkg && iconUrl(pkg) ? '<span class="badge"><img src="' + esc(iconUrl(pkg)) + '" alt="" data-err="parent"></span>' : "";
+      var vlogo = logoMark(pkg, "badge", 1.6, 2.3, "parent"), badge = vlogo.indexOf("<span") === 0 ? vlogo : pkg && iconUrl(pkg) ? '<span class="badge"><img src="' + esc(iconUrl(pkg)) + '" alt="" data-err="parent"></span>' : "";
       var bar = barOf(it) ? '<span class="bar"><i style="width:' + Math.round(barOf(it) * 100) + '%"></i></span>' : "";
       return '<div class="tile show' + plexCls(it) + '"><div class="face">' +
         (art ? '<img src="' + esc(art) + '" alt="" decoding="async" data-err="kwretry" data-pkg="' + esc(pkg || "") + '" data-title="' + esc(it.title) + '">' : '<span class="no-art">' + esc(it.title) + "</span>") +
@@ -8210,7 +8233,8 @@
     }
     // the line that says so, at the top of the first section and of Couch TV Studio
     var first = secsNow()[0] && secsNow()[0][0];
-    if (id === first || id === "designer") rows = designBanner().concat(rows);
+    // a linked TV: Get my new design stays the first row, above the banner's own buttons (emu-send 1128 finding 5), so Settings, Right, OK asks for the design
+    if (id === first || id === "designer") { var ib = rows.length && /^top-inbox-now$/.test(rows[0].key || "") ? rows.shift() : null; rows = (ib ? [ib] : []).concat(designBanner(), rows); }
     return rows;
   }
 
@@ -9367,7 +9391,7 @@
     var arr = arrangeItems();
     return {
       scenes: SCENES.map(function (x) { return x.id; }), builtIn: BUILT_IN.map(function (x) { return x.id; }),
-      scene_seconds: SCENE_MS / 1000, clock24: CLOCK24, clock_style: CLOCK_LIQUID ? "liquid" : undefined,
+      scene_seconds: SCENE_MS / 1000, clock24: CLOCK24, clock_style: CLOCK_LIQUID ? "liquid" : undefined, digits: DIGITS ? "arab" : undefined,
       glass: GLASS, glass_icons: GLASS_ICONS, glass_amount: GLASS_AMT, ambient_weather: WX_AMBIENT, ambient_sun_grade: WX_SUN_GRADE,
       lighter: LIGHTER, keep_watching: KW_ON, input_tile: INPUT_TILE, now_playing: NP_ON, dock_size: DOCK_APPS, dock_style: DOCK_MAC ? "mac" : "classic", moving_tiles: MOVING,
       dock: arr.items.slice(0, arr.line).filter(function (it) { return !it.kind || it.kind === "app"; }).map(function (it) { return it.package; }),
@@ -9477,6 +9501,13 @@
     rows.push({ kind: "toggle", key: "clock-seconds", label: t("clock_seconds"), value: CLOCK_SECONDS ? t("on") : t("off"), act: function () {
       CLOCK_SECONDS = !CLOCK_SECONDS; ST.clock_seconds = CLOCK_SECONDS; saveSettings();
       glassShown = ""; clock(); syncClockSeconds();
+    } });
+    rows.push({ kind: "cycle", key: "digits", label: t("digits"), value: DIGITS ? t("digits_arab") : t("digits_latin"), act: function () {
+      DIGITS = !DIGITS; ST.digits = DIGITS ? "arab" : "latin";
+      if (window.I18N && window.I18N.setDigits) window.I18N.setDigits(DIGITS);
+      saveSettings(); glassShown = ""; clock();
+      if (typeof CouchDesign !== "undefined" && CouchDesign.dataChanged) CouchDesign.dataChanged("digits", DIGITS);
+      if (SHAB_ON) refreshShabbat();
     } });
     // g30: the 4K copies of the built-in pictures. Auto: on a screen drawn at 4K. Always: also on a 4K TV that
     // draws its interface at 1080 (#191). Off: the 1080 copies, for a 4K TV that stutters (four times the memory)

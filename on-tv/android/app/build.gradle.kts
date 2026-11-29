@@ -13,8 +13,8 @@ android {
         // Family build (fork KasperHonore/couch-tv): upstream's versionName plus a fourth number of our own,
         // and versionCode = 100 x upstream's code + that number, so every release here is higher than the last.
         // Upstream 0.13.18 (31) -> 0.13.18.1 (3101); after merging upstream 0.13.19 (32) -> 0.13.19.1 (3201).
-        versionCode = 3107
-        versionName = "0.13.18.7"
+        versionCode = 3201
+        versionName = "0.13.19.1"
     }
     buildFeatures { buildConfig = true }
     // Test builds: when COUCHTV_KEYSTORE names a keystore (a debug-style key, alias androiddebugkey,
@@ -151,7 +151,7 @@ tasks.withType<Test>().configureEach {
 // signing key, and a GitHub APK can never replace a Play install. PlayRules.versionCode is the same formula.
 // targetSdk 34 for both: Google Play's floor for Android TV apps (since 31 Aug 2025); the Play build is TV only.
 val PLAY_REBUILD = 0
-val PLAY_VERSION_NAME = "0.13.18"   // the GitHub versionName of the same source
+val PLAY_VERSION_NAME = "0.13.19"   // the GitHub versionName of the same source
 android.flavorDimensions += "store"
 android.productFlavors.create("github") { dimension = "store"; isDefault = true }
 android.productFlavors.create("play") {
