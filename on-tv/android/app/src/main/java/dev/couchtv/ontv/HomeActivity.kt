@@ -119,10 +119,12 @@ class HomeActivity : Activity() {
             addJavascriptInterface(HomeKey.Page(this@HomeActivity, this, base), "TVHK")
             // family fork (#2): Home settings, About, Switch the Google home off and its undo (GoogleHome.kt)
             addJavascriptInterface(GoogleHome.Page(this@HomeActivity, this, base), "TVGH")
+            // family fork (#9): Home settings, Remote buttons (RemoteButtons.kt)
+            addJavascriptInterface(RemoteButtons.Page(this@HomeActivity, this, base), "TVRB")
             // Play: no Ask AI, so no Ask sheet and the Ask AI widget says so (PlayPage.kt, ask.js)
             if (!PlayRules.askAi(BuildConfig.FLAVOR)) addJavascriptInterface(PlayPage(), "TVPLAY")
             webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView, url: String) { if (url.startsWith(base)) { ready = true; view.requestFocus(); sendWaitingAtHome() } }
+                override fun onPageFinished(view: WebView, url: String) { if (url.startsWith(base)) { ready = true; view.requestFocus(); sendWaitingAtHome(); openSettingsIfWanted() } }
                 override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
                     // The server may still be starting: try again shortly.
                     if (req.isForMainFrame) { ready = false; view.loadUrl("about:blank"); main.postDelayed({ load() }, 700) }
@@ -191,6 +193,14 @@ class HomeActivity : Activity() {
     override fun onNewIntent(i: Intent) {
         super.onNewIntent(i)
         js("window.tv && tv.home()")
+        if (ready) openSettingsIfWanted()
+    }
+
+    /** Family fork (#9): a remote button set to Home settings. Once, after tv.home() put the home back. */
+    private fun openSettingsIfWanted() {
+        if (!settingsWanted) return
+        settingsWanted = false
+        js("window.tv && tv.openHomeSettings && tv.openHomeSettings()")
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
@@ -526,6 +536,9 @@ class HomeActivity : Activity() {
         fun smartChanged() {
             refresher.post { shown?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }?.js("window.smartHome && smartHome.phoneChanged && smartHome.phoneChanged()") }
         }
+
+        /** Family fork (#9): open Home settings the next time the home page is in front (App.openHomeSettings). */
+        @Volatile var settingsWanted = false
 
         /** What onNewIntent does, for when the home came back without a new intent (FireHome.bringForward). */
         fun home() {

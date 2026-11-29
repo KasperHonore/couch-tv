@@ -85,7 +85,7 @@ object SetupSettings {
     fun offerHomeKey(keyView: String, needed: Boolean): Boolean = needed && keyView == "ready"
 
     /** The Home button version's watch is off: Help says where to switch it on (only that version has a watch). */
-    fun showWatchLine(watchApk: Boolean, watching: Boolean): Boolean = watchApk && !watching
+    fun showWatchLine(watchApk: Boolean, watching: Boolean, notNeeded: Boolean = false): Boolean = watchApk && !watching && !notNeeded
 
     /**
      * Undo Couch TV: what it changes on this TV with no computer. The home goes off (always), the watch goes off

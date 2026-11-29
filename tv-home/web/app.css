@@ -3457,3 +3457,13 @@ html.redesign.idle-photo.theme-night .home .shelf, html.redesign.idle-photo.them
 @media (prefers-reduced-motion: reduce) {
   html.redesign .ncard.rd-card, html.redesign .home .app, html.redesign .photo-meta { transition: none; }
 }
+
+/* ==== family fork (#9): Remote buttons, the remote's line art beside the list (app.js rbPanel) ==== */
+.set-main { position: relative; }
+.set-main.rb-art-on .set-rows { margin-right: 33rem; }
+.rb-art { position: absolute; right: 0; width: 32rem; pointer-events: none; }
+.rb-art-img { position: absolute; top: 0; display: block; }
+.rb-lab { position: absolute; transform: translateY(-50%); display: flex; flex-direction: column; gap: 0.125rem; }
+.rb-lab.L { text-align: right; align-items: flex-end; }
+.rb-lab b { font-size: 1.375rem; line-height: 1.75rem; font-weight: 600; color: #fff; overflow-wrap: anywhere; }
+.rb-lab small { font-size: 1.25rem; line-height: 1.625rem; font-weight: 500; color: #f2c14e; overflow-wrap: anywhere; }

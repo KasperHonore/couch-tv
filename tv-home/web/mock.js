@@ -350,6 +350,51 @@
     };
   }
 
+  // ---------- Remote buttons (family fork #9, the on-TV app's RemoteButtons.kt), for ?remotebuttons= ----------
+  // chromecast | benq: the watch on, that remote connected (the next learn hears its YouTube or Prime Video button).
+  // set: the Chromecast with YouTube already set to open the first app. nowatch: the watch off. phone: the phone version.
+  // refused: the next learn hears Back. timeout: it hears nothing.
+  if (arg("remotebuttons")) {
+    var rbKind = arg("remotebuttons");
+    var rbProfile = rbKind === "benq" ? "benq" : "chromecast";
+    var rbYouTube = { id: "18d1:9450/190/0", remote: "18d1:9450", key: "KEYCODE_BUTTON_3", scan: 0, label: "YouTube" };
+    var rbPrime = { id: "1d5a:c080/135/63", remote: "1d5a:c080", key: "KEYCODE_F5", scan: 63, label: "Prime Video" };
+    var rbs = { watch_apk: rbKind !== "phone", watch: rbKind !== "nowatch" && rbKind !== "phone", learning: false, heard: "",
+      learned: null, buttons: [], profile: rbProfile };
+    if (rbKind === "set") rbs.buttons.push(Object.assign({ action: "app:" + ((window.MOCK_APPS || [])[0] || { package: "com.plexapp.android" }).package }, rbYouTube));
+    var rbTell = function () { if (window.tv && window.tv.remotebuttons) window.tv.remotebuttons(); };
+    var rbTimer = null;
+    window.MOCK_REMOTEBUTTONS = {
+      state: function () { return JSON.stringify(rbs); },
+      learn: function () {
+        rbs.learning = true; rbs.heard = ""; rbs.learned = null; rbTell();
+        clearTimeout(rbTimer);
+        rbTimer = setTimeout(function () {
+          rbs.learning = false;
+          if (rbKind === "refused") rbs.heard = "refused";
+          else if (rbKind === "timeout") rbs.heard = "timeout";
+          else {
+            var b = Object.assign({}, rbProfile === "benq" ? rbPrime : rbYouTube);
+            var had = rbs.buttons.filter(function (x) { return x.id === b.id; })[0];
+            b.action = had ? had.action : "default";
+            rbs.heard = "learned"; rbs.learned = b;
+          }
+          rbTell();
+        }, 900);
+      },
+      stop: function () { clearTimeout(rbTimer); rbs.learning = false; rbTell(); },
+      set: function (id, action) {
+        var b = rbs.buttons.filter(function (x) { return x.id === id; })[0] || (rbs.learned && rbs.learned.id === id ? rbs.learned : null);
+        if (!b) return false;
+        rbs.buttons = rbs.buttons.filter(function (x) { return x.id !== id; });
+        if (action && action !== "default") rbs.buttons.push(Object.assign({}, b, { action: action }));
+        rbTell();
+        return true;
+      },
+      clear: function () { rbs.buttons = []; rbTell(); }
+    };
+  }
+
   // ---------- Google home off (family fork #2, the on-TV app's GoogleHome.kt), for ?googlehome=ready|off|fail ----------
   if (arg("googlehome")) {
     var ghKind = arg("googlehome");

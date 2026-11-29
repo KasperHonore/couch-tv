@@ -561,7 +561,8 @@ class SetupActivity : Activity() {
         val fireBlocked = FireHome.isFireTv && (Adb.lastError ?: "").contains(Adb.FIRE_BLOCKED)
         settings.setStrip(SetupSettings.keyStrip(Adb.connected, fireBlocked))
         settings.setWatchLine(SetupSettings.showWatchLine(Variant.hasWatch,
-            HomeKeyRules.watching(WatchService.connected, FireHome.isFireTv, android.os.Build.VERSION.SDK_INT, FireHome.usageAllowed)))
+            HomeKeyRules.watching(WatchService.connected, FireHome.isFireTv, android.os.Build.VERSION.SDK_INT, FireHome.usageAllowed),
+            HomeKey.watchNotNeeded(this)))
         // family fork (#2): the Google home under Undo Couch TV
         val gh = GoogleHome.state(this)
         val ghView = gh.optString("view")

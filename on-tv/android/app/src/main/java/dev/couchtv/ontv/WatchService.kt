@@ -55,12 +55,16 @@ class WatchService : AccessibilityService() {
         // Hisense Google TV (#202): Home from inside an app went app -> Google home -> couch-tv,
         // a few seconds of the Google home. Catch the key and open couch-tv directly (one open, on release).
         // Only checked for Home: catchesHome reads a setting, the other keys need no read.
+        // Remote buttons (#9): learning a button, or a button the household set
+        if (RemoteButtons.learning) return RemoteButtons.learnKey(e)
+        val mapped = RemoteButtons.lookup(e)
         val home = e.keyCode == KeyEvent.KEYCODE_HOME && catchesHome()
-        return when (WatchKeys.decide(e.keyCode, e.action, e.isCanceled, home, FireHome.replacePatchWall, launcherxOff)) {
+        return when (WatchKeys.decide(e.keyCode, e.action, e.isCanceled, home, FireHome.replacePatchWall, launcherxOff, mapped)) {
             WatchKeys.Act.PASS -> false
             WatchKeys.Act.SWALLOW -> true
             WatchKeys.Act.OPEN_HOME -> { App.openHome(); true }
             WatchKeys.Act.OPEN_YOUTUBE -> { openYouTube(); true }
+            WatchKeys.Act.MAPPED -> { RemoteButtons.act(this, mapped ?: ""); true }
         }
     }
 
@@ -94,9 +98,10 @@ class WatchService : AccessibilityService() {
     }
 
     private fun applyKeyFilter() {
-        launcherxOff = WatchKeys.launcherxOff(packageManager)
+        // #8: launcherx off only counts where BUTTON_3 is launcherx's global key (read once, cached)
+        launcherxOff = WatchKeys.youTubeCaught(this)
         val info = serviceInfo ?: return
-        val want = WatchKeys.wantsKeys(FireHome.replacePatchWall, isHisense, launcherxOff)
+        val want = WatchKeys.wantsKeys(FireHome.replacePatchWall, isHisense, launcherxOff, RemoteButtons.wantsKeys())
         val has = info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0
         if (want == has) return
         info.flags = if (want) info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
@@ -106,9 +111,12 @@ class WatchService : AccessibilityService() {
 
     companion object {
         @Volatile var connected = false
-        /** Google TV's home (launcherx) is installed and switched off (#3): read on connect and when it changes, never per key. */
+        /**
+         * The YouTube button is caught (#3, #8): launcherx is installed and switched off, and BUTTON_3 is launcherx's
+         * global key on this TV. Read on connect and when launcherx changes, never per key.
+         */
         @Volatile var launcherxOff = false; private set
-        private val isHisense = android.os.Build.MANUFACTURER.equals("Hisense", ignoreCase = true)
+        val isHisense =android.os.Build.MANUFACTURER.equals("Hisense", ignoreCase = true)
         @Volatile private var instance: WatchService? = null
         /** After "patchwall_replace" changes: start or stop filtering keys straight away. */
         /** Undo Couch TV (Settings): the running watch switches itself off in Android's own list. False when it is not running. */

@@ -8244,7 +8244,7 @@
     if (id === "picture") return lookRows().concat(musicRows());
     if (id === "backgrounds") return backgroundsRows();
     if (id === "plex") return plexRows();
-    if (id === "remote") return quickRows().concat(appsRows());
+    if (id === "remote") return rbEntryRows().concat(quickRows()).concat(appsRows());
     if (id === "thistv") return thisTvRows();
     if (id === "more") return moreRows();
     if (id === "football") return footballRows();
@@ -10933,6 +10933,238 @@
       act: function () { var x = gh(); if (x) x.off(); } }];
   }
 
+  // ---- Remote buttons (family fork #9, the on-TV app's RemoteButtons.kt, window.TVRB) ----
+  // Choose what a button on this TV's remote does: press it once (learn mode), then pick an app or an action.
+  // The Home button watch catches the keys; Home, Back, the arrows, OK, power and volume never change.
+  // mock.js stands in for previews (?remotebuttons=...).
+  function rb() { return window.TVRB || window.MOCK_REMOTEBUTTONS || null; }
+  function rbRead() { var r = rb(); try { return r ? JSON.parse(r.state()) : null; } catch (e) { return null; } }
+  var RB_HEARD = "";
+  function rbChanged() {
+    var s = rbRead();
+    // a button just arrived while Remote buttons is open: straight on to what it should do
+    if (s && s.heard === "learned" && s.learned && RB_HEARD !== "learned" && zone === "settings" && SET.sub && SET.sub.rb === "page") rbPick(s.learned);
+    RB_HEARD = s ? s.heard : "";
+    if (zone === "settings") renderSettings();
+  }
+  var RB_ACTIONS = ["home", "home_settings", "tv_settings", "nothing"];
+  function rbAppName(pkg) {
+    var a = (data.apps || []).filter(function (x) { return x.package === pkg; })[0];
+    return a ? a.name : pkg;
+  }
+  function rbActionName(a) {
+    if (!a || a === "default") return t("rb_default");
+    if (a.indexOf("app:") === 0) return t("rb_app", { app: rbAppName(a.slice(4)) });
+    return t("rb_" + a);
+  }
+  function rbName(b) { return b.label || t("rb_key", { key: String(b.key || "").replace(/^KEYCODE_/, "") }); }
+  // The Chromecast remote: a placeholder outline until its own line art is drawn: [name, x, y, w, h]
+  var RB_DRAW = {
+    chromecast: { w: 120, h: 330, r: 56, dpad: [60, 70, 42], keys: [
+      ["Back", 22, 132, 30, 24], ["Assistant", 68, 132, 30, 24], ["Home", 22, 168, 30, 24], ["Mute", 68, 168, 30, 24],
+      ["YouTube", 18, 214, 38, 26], ["Netflix", 64, 214, 38, 26], ["Power", 22, 272, 30, 22], ["Input", 68, 272, 30, 22]] }
+  };
+  function rbDrawing(profile, lit) {
+    var d = RB_DRAW[profile];
+    if (!d) return "";
+    var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + d.w + " " + d.h + '" width="' + d.w * 2 + '" height="' + d.h * 2 + '">' +
+      '<rect x="2" y="2" width="' + (d.w - 4) + '" height="' + (d.h - 4) + '" rx="' + d.r + '" fill="#1f2326" stroke="#9aa3a8" stroke-width="2"/>' +
+      '<circle cx="' + d.dpad[0] + '" cy="' + d.dpad[1] + '" r="' + d.dpad[2] + '" fill="none" stroke="#9aa3a8" stroke-width="2"/>' +
+      '<circle cx="' + d.dpad[0] + '" cy="' + d.dpad[1] + '" r="' + Math.round(d.dpad[2] / 2.6) + '" fill="#3a4044"/>';
+    d.keys.forEach(function (k) {
+      var on = lit && lit.indexOf(k[0]) >= 0;
+      s += '<rect x="' + k[1] + '" y="' + k[2] + '" width="' + k[3] + '" height="' + k[4] + '" rx="8" fill="' + (on ? "#f2c14e" : "#3a4044") + '"' +
+        (on ? ' stroke="#ffffff" stroke-width="2"' : "") + "/>";
+    });
+    return s + "</svg>";
+  }
+  // The BenQ GP520 remote (RCI078/079), line art approved by the owner (family fork #9). Positions in points on page 21
+  // of BenQ's GP520 manual; the drawing is our own, with no BenQ, YouTube, Netflix or Prime artwork. A changed button
+  // is lit, with its name and what it does now beside the remote, on the button's own side so no line crosses another.
+  // name: the button's name as RemoteProfiles.kt gives it, so a learned button finds its place. s: c circle [cx, cy, r],
+  // p pill [x, y, w, h], h half of a rocker [x, y, w, h]. lock: never changes. never: never reaches Couch TV (tested).
+  var RB_BENQ = [
+    { name: "Power", s: "c", g: [92.3, 81.9, 6.1], icon: "power", lock: true },
+    { name: "Source", s: "c", g: [133.8, 81.8, 6.2], icon: "source" },
+    { name: "Voice search", s: "c", g: [113.15, 97.05, 7.75], icon: "mic" },
+    { name: "Profiles", s: "c", g: [92.75, 103.95, 6.45], icon: "person" },
+    { name: "Dashboard", s: "c", g: [133.45, 103.85, 6.45], icon: "gear" },
+    { name: "Arrows", s: "ring", g: [113.1, 136.7, 27.1], lock: true },
+    { name: "OK", s: "c", g: [113.1, 136.7, 11.2], lock: true },
+    { name: "Back", s: "c", g: [92.75, 169.65, 6.45], icon: "back", lock: true },
+    { name: "HDMI source", s: "c", g: [133.45, 169.65, 6.45], icon: "tv" },
+    { name: "Home", s: "c", g: [113.15, 176.65, 7.75], icon: "home", lock: true },
+    { name: "Zoom in", s: "h", g: [86.3, 185.3, 13.6, 17.4], icon: "plus" },
+    { name: "Zoom out", s: "h", g: [86.3, 202.7, 13.6, 17.4], icon: "minus", never: true },
+    { name: "Volume up", s: "h", g: [126.2, 185.3, 13.6, 17.4], icon: "plus", lock: true },
+    { name: "Volume down", s: "h", g: [126.2, 202.7, 13.6, 17.4], icon: "minus", lock: true },
+    { name: "Screen adjustment", s: "c", g: [113.15, 202.95, 7.75], icon: "adjust" },
+    { name: "YouTube", s: "p", g: [86.1, 224.1, 25.7, 10.1], text: "YouTube" },
+    { name: "Netflix", s: "p", g: [114.5, 224.1, 25.7, 10.1], text: "NETFLIX" },
+    { name: "Prime Video", s: "p", g: [85.8, 237.6, 25.7, 10.1], text: "prime video" },
+    { name: "Projector Assistant", s: "p", g: [114.3, 237.6, 25.7, 10.1], icon: "chat" }
+  ];
+  var RB_BENQ_ID = "1d5a:c080";
+  var RB_ART = { line: "#c9d1d6", btn: "#262d32", body: "#1a1f23", lock: "#6b757b", lockFill: "#1e2428", lit: "#f2c14e", litInk: "#2a2108",
+    off: "#e07a5f", name: "#eef1f2", font: "Inter, Roboto, Segoe UI, sans-serif" };
+  function rbIcon(k, ink) {
+    var st = ' fill="none" stroke="' + ink + '" stroke-width="0.45" stroke-linecap="round" stroke-linejoin="round"', fl = ' fill="' + ink + '"';
+    switch (k) {
+      case "power": return "<path" + st + ' d="M-1.5,-1.1 A2.1,2.1 0 1 0 1.5,-1.1 M0,-2.3 V-0.2"/>';
+      case "source": return "<rect" + st + ' x="-2" y="-1.5" width="4" height="3" rx="0.4"/><path' + st + ' d="M-0.9,0 H1 M0.3,-0.7 L1,0 L0.3,0.7"/>';
+      case "mic": return "<rect" + st + ' x="-0.8" y="-2.4" width="1.6" height="3" rx="0.8"/><path' + st + ' d="M-1.7,-0.2 A1.7,1.7 0 0 0 1.7,-0.2 M0,1.5 V2.3"/>';
+      case "person": return "<circle" + fl + ' cx="0" cy="-1" r="1"/><path' + fl + ' d="M-2,2 A2,1.7 0 0 1 2,2 Z"/>';
+      case "gear":
+        var d = "";
+        for (var i = 0; i < 8; i++) {
+          var a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a);
+          d += "M" + (c * 1.6).toFixed(2) + "," + (s * 1.6).toFixed(2) + " L" + (c * 2.3).toFixed(2) + "," + (s * 2.3).toFixed(2) + " ";
+        }
+        return "<circle" + st + ' r="1.55"/><circle' + st + ' r="0.6"/><path' + st + ' d="' + d + '"/>';
+      case "back": return "<path" + st + ' d="M2,0 H-2 M-0.7,-1.3 L-2,0 L-0.7,1.3"/>';
+      case "tv": return "<rect" + st + ' x="-2" y="-1" width="4" height="2.8" rx="0.4"/><path' + st + ' d="M-1,-2.1 L0,-1 L1,-2.1"/>';
+      case "home": return "<path" + fl + ' d="M-2,0.1 L0,-2 L2,0.1 V2 H0.6 V0.8 H-0.6 V2 H-2 Z"/>';
+      case "plus": return "<path" + st + ' d="M-1.6,0 H1.6 M0,-1.6 V1.6"/>';
+      case "minus": return "<path" + st + ' d="M-1.6,0 H1.6"/>';
+      case "adjust": return "<path" + st + ' d="M-2.3,-1 V-2 H-1.3 M1.3,-2 H2.3 V-1 M2.3,1 V2 H1.3 M-1.3,2 H-2.3 V1"/><rect' + fl + ' x="-0.9" y="-0.6" width="1.8" height="1.2" rx="0.2"/>';
+      case "chat": return "<path" + st + ' d="M-2.3,-1.6 H1.2 V0.6 H-0.6 L-1.6,1.5 V0.6 H-2.3 Z"/><path' + st + ' d="M1.8,-0.6 H2.6 V1.4 H2.1 V2.1 L1.4,1.4 H0"/>';
+    }
+    return "";
+  }
+  function rbXml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function rbCentre(b) { return b.s === "c" || b.s === "ring" ? [b.g[0], b.g[1]] : [b.g[0] + b.g[2] / 2, b.g[1] + b.g[3] / 2]; }
+  // The drawing spans x 64 to 162 (the remote is 78.5 to 147.6): leader lines run from a lit button to that edge, on the
+  // button's own side so no line crosses another button, and the labels sit beside the picture as page text (rbPanel).
+  var RB_VIEW = [64, 54, 98, 292];
+  // changed: [{ name, action }] for the buttons set on this remote. sel: the button whose choices are open (outlined).
+  // Returns { svg, labels: [{ side: "L" or "R", y (drawing units), name, action }] }.
+  function rbBenqArt(changed, sel) {
+    var A = RB_ART, byName = {};
+    changed.forEach(function (c) { byName[c.name] = c.action; });
+    var font = ' font-family="' + A.font + '"';
+    var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + RB_VIEW.join(" ") + '" width="' + RB_VIEW[2] * 3 + '" height="' + RB_VIEW[3] * 3 + '">' +
+      '<path fill="' + A.body + '" stroke="' + A.line + '" stroke-width="0.7" d="M88.5,59.4 H138 Q147.6,59.4 147.6,69 V318 Q147.6,340 125.6,340 H100.5 Q78.5,340 78.5,318 V69 Q78.5,59.4 88.5,59.4 Z"/>' +
+      '<path fill="none" stroke="' + A.line + '" stroke-width="0.25" opacity="0.45" d="M89.5,62 H137 Q145,62 145,70 V317 Q145,337.4 124.6,337.4 H101.5 Q81.1,337.4 81.1,317 V70 Q81.1,62 89.5,62 Z"/>' +
+      '<circle cx="113" cy="78.6" r="0.9" fill="' + A.line + '" opacity="0.6"/>' +
+      '<text x="113" y="310" text-anchor="middle" fill="' + A.line + '" opacity="0.55"' + font + ' font-weight="700" font-size="5.4" letter-spacing="0.2">BenQ</text>' +
+      '<rect x="86.3" y="185.3" width="13.6" height="34.8" rx="6.8" fill="none" stroke="' + A.line + '" stroke-width="0.45" opacity="0.6"/>' +
+      '<rect x="126.2" y="185.3" width="13.6" height="34.8" rx="6.8" fill="none" stroke="' + A.line + '" stroke-width="0.45" opacity="0.6"/>';
+    var lit = [];
+    RB_BENQ.forEach(function (b) {
+      var on = !b.lock && byName[b.name] != null, c = rbCentre(b), picked = sel === b.name;
+      var fill = on ? A.lit : b.lock ? A.lockFill : A.btn, stroke = picked ? "#ffffff" : on ? A.lit : b.lock ? A.lock : b.never ? A.off : A.line;
+      var ink = on ? A.litInk : b.lock ? A.lock : A.line;
+      var sh = ' fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (picked ? 1 : 0.45) + '"' + (b.never ? ' stroke-dasharray="0.9 0.7"' : "");
+      if (b.s === "c" || b.s === "ring") s += "<circle" + sh + ' cx="' + b.g[0] + '" cy="' + b.g[1] + '" r="' + b.g[2] + '"/>';
+      else if (b.s === "h") s += "<rect" + sh + ' x="' + (b.g[0] + 1.2) + '" y="' + (b.g[1] + 1.2) + '" width="' + (b.g[2] - 2.4) + '" height="' + (b.g[3] - 2.4) + '" rx="5.2"/>';
+      else s += "<rect" + sh + ' x="' + b.g[0] + '" y="' + b.g[1] + '" width="' + b.g[2] + '" height="' + b.g[3] + '" rx="5.05"/>';
+      if (b.s === "ring") s += '<path fill="' + A.lock + '" d="M113.1,113.6 l-1.4,1.6 h2.8 z M113.1,159.8 l-1.4,-1.6 h2.8 z M90,136.7 l1.6,-1.4 v2.8 z M136.2,136.7 l-1.6,-1.4 v2.8 z"/>';
+      if (b.icon) s += '<g transform="translate(' + c[0] + "," + c[1] + ')">' + rbIcon(b.icon, ink) + "</g>";
+      if (b.text) s += '<text x="' + c[0] + '" y="' + (c[1] + 0.95) + '" text-anchor="middle" fill="' + ink + '"' + font + ' font-weight="600" font-size="2.6">' + b.text + "</text>";
+      if (on) lit.push({ b: b, action: byName[b.name] });
+    });
+    lit.sort(function (x, y) { return rbCentre(x.b)[1] - rbCentre(y.b)[1]; });
+    var last = { L: 40, R: 40 }, labels = [];
+    lit.forEach(function (l) {
+      var b = l.b, c = rbCentre(b), side = c[0] < 113 ? "L" : "R";
+      var edge = side === "L" ? (b.s === "c" ? c[0] - b.g[2] : b.g[0]) : (b.s === "c" ? c[0] + b.g[2] : b.g[0] + b.g[2]);
+      var y = Math.min(Math.max(c[1], last[side] + 26), 334); last[side] = y;
+      var out = side === "L" ? 75 : 151, bend = side === "L" ? 69 : 157, end = side === "L" ? 64 : 162;
+      s += '<path fill="none" stroke="' + A.lit + '" stroke-width="0.6" d="M' + edge + "," + c[1] + " L" + out + "," + c[1] + " L" + bend + "," + y + " H" + end + '"/>';
+      labels.push({ side: side, y: y, name: b.name, action: l.action });
+    });
+    return { svg: s + "</svg>", labels: labels };
+  }
+  // Remote buttons and a button's choices: the remote stays in view beside the list (it never scrolls with it), so
+  // the drawing can be as tall as the list and its labels as big as the rows' own text.
+  function rbPanel(box) {
+    var main = box.parentNode, el = $("rb-art"), sub = SET.sub;
+    var s = zone === "settings" && sub && (sub.rb === "page" || sub.rb === "pick") ? rbRead() : null;
+    var on = !!(s && s.watch_apk && s.watch && s.profile === "benq");
+    main.classList.toggle("rb-art-on", on);
+    if (!on) { if (el) el.hidden = true; return; }
+    if (!el) { el = document.createElement("div"); el.id = "rb-art"; el.className = "rb-art"; main.appendChild(el); }
+    var changed = (s.buttons || []).filter(function (b) { return b.remote === RB_BENQ_ID && b.label; })
+      .map(function (b) { return { name: b.label, action: rbActionName(b.action) }; });
+    var art = rbBenqArt(changed, sub.rb === "pick" ? sub.label : null);
+    el.hidden = false;
+    el.style.top = box.offsetTop + "px"; el.style.height = box.offsetHeight + "px";
+    var h = box.offsetHeight, w = el.offsetWidth, iw = h * RB_VIEW[2] / RB_VIEW[3], k = h / RB_VIEW[3];
+    // labels only on the left (the usual case): the remote goes to the right edge and the labels get the room
+    var right = art.labels.some(function (l) { return l.side === "R"; }), x = right ? (w - iw) / 2 : w - iw;
+    var html = '<img class="rb-art-img" alt="' + esc(t("rb_remote_benq")) + '" style="width:' + iw + "px;height:" + h + "px;left:" + x + 'px" src="data:image/svg+xml;charset=utf-8,' +
+      esc(encodeURIComponent(art.svg)) + '">';
+    art.labels.forEach(function (l) {
+      var top = (l.y - RB_VIEW[1]) * k, room = (l.side === "L" ? x : w - x - iw) - 8;
+      var pos = l.side === "L" ? "right:" + (w - x + 8) + "px" : "left:" + (x + iw + 8) + "px";
+      html += '<div class="rb-lab ' + l.side + '" style="top:' + top + "px;" + pos + ";max-width:" + room + 'px"><b>' + esc(l.name) + "</b><small>" + esc(l.action) + "</small></div>";
+    });
+    el.innerHTML = html;
+  }
+  function rbWatchRows(s) {
+    if (!s.watch_apk) return [info("rb-apk", t("rb_need_watch_apk"))];
+    if (!s.watch) return [info("rb-watch", t("rb_need_watch"))];
+    return null;
+  }
+  function rbRows() {
+    var s = rbRead();
+    if (!s) return [];
+    var need = rbWatchRows(s);
+    if (need) return need;
+    var rows = [], set = s.buttons || [];
+    if (s.profile !== "benq" && RB_DRAW[s.profile]) rows.push({ kind: "qr", key: "rb-draw", svg: rbDrawing(s.profile, set.map(rbName)),
+      label: t("rb_remote_" + s.profile), sub: set.length ? t("rb_lit") : "" });
+    var learnSub = s.learning ? t("rb_listening") : s.heard === "refused" ? t("rb_refused") : s.heard === "timeout" ? t("rb_timeout") : t("rb_learn_sub");
+    rows.push({ kind: "action", key: "rb-learn", label: t("rb_learn"), sub: learnSub,
+      act: function () { var r = rb(); if (!r) return; if (s.learning) r.stop(); else { RB_HEARD = ""; r.learn(); } } });
+    if (!set.length) rows.push(info("rb-none", t("rb_none")));
+    else {
+      rows.push(head(t("rb_changed")));
+      set.forEach(function (b) {
+        rows.push({ kind: "nav", key: "rb:" + b.id, label: rbName(b), value: rbActionName(b.action), act: function () { rbPick(b); } });
+      });
+      rows.push({ kind: "action", key: "rb-reset", label: t("rb_reset"), ask: true, confirmText: t("rb_reset_ask"),
+        act: function () { var r = rb(); if (r) r.clear(); SET.msg = t("rb_reset_done"); } });
+    }
+    rows.push(info("rb-note", t("rb_volume_note")));
+    return rows;
+  }
+  function openRemoteButtons() {
+    SET.sub = { rb: "page", back: "rb-open", crumb: secName("remote"), title: function () { return t("rb_row"); }, rows: rbRows };
+    SET.keyFocus = null; SET.ri = 0; RB_HEARD = "";
+  }
+  // What one button should do: Default, the Couch TV actions, or an app from this TV's list
+  function rbPick(b) {
+    var up = SET.sub && SET.sub.rb === "page" ? SET.sub : null;
+    var pick = function (action) {
+      var r = rb(), ok = false;
+      try { ok = !!(r && r.set(b.id, action)); } catch (e) {}
+      SET.msg = ok ? t("rb_saved") : t("rb_failed");
+      if (ok) { b.action = action; SET.sub = up; SET.keyFocus = "rb:" + b.id; }
+    };
+    SET.sub = { rb: "pick", label: b.label || "", up: up, back: up ? "rb-learn" : "rb-open", crumb: t("rb_row"), title: function () { return rbName(b); }, rows: function () {
+      var cur = b.action || "default";
+      var rows = [{ kind: "choice", key: "rbp:default", label: t("rb_default"), sub: t("rb_default_sub"), checked: cur === "default",
+        act: function () { pick("default"); } }];
+      RB_ACTIONS.forEach(function (a) {
+        rows.push({ kind: "choice", key: "rbp:" + a, label: t("rb_" + a), checked: cur === a, act: function () { pick(a); } });
+      });
+      rows.push(head(t("rb_open_app")));
+      (data.apps || []).forEach(function (it) {
+        var a = "app:" + it.package;
+        rows.push({ kind: "choice", key: "rbp:" + a, label: it.name, icon: it.package, checked: cur === a, act: function () { pick(a); } });
+      });
+      return rows;
+    } };
+    SET.keyFocus = null; SET.ri = 0;
+  }
+  // The row in Remote and buttons that opens the page (only with the on-TV app)
+  function rbEntryRows() {
+    if (!rb()) return [];
+    var s = rbRead(), n = s && s.buttons ? s.buttons.length : 0;
+    return [{ kind: "nav", key: "rb-open", label: t("rb_row"), sub: n ? t("rb_count", { n: n }) : t("rb_sub"), act: openRemoteButtons }];
+  }
+
   // Back to config.json for everything but the people and the apps (which have their own lists).
   function resetSettings() {
     (Array.isArray(ST.photos) ? ST.photos : []).forEach(function (p) {
@@ -11194,6 +11426,7 @@
     // one QR code on screen at a time: a page with its own (Get a design from your phone, the update
     // steps) hides the side "Change this on your phone" one
     var sp = $("set-phone"); if (sp) sp.style.visibility = rows.some(function (r) { return r.kind === "qr"; }) ? "hidden" : "";
+    rbPanel(box);   // family fork (#9): the remote beside Remote buttons
     Array.prototype.forEach.call(box.querySelectorAll("[data-qr]"), function (n) {
       try { n.appendChild(window.TVQR.svg(n.getAttribute("data-qr"), 240)); } catch (e) { n.parentNode.style.display = "none"; }
     });
@@ -12608,6 +12841,10 @@
     homekey: function () { hkChanged(); },
     // Google home off moved on (family fork #2, the on-TV app's GoogleHome.kt)
     googlehome: function () { ghChanged(); },
+    // Remote buttons moved on: a button learned, set or set back (family fork #9, the on-TV app's RemoteButtons.kt)
+    remotebuttons: function () { rbChanged(); },
+    // a remote button set to Home settings was pressed (family fork #9)
+    openHomeSettings: function () { if (zone !== "settings") openSettings(); },
     // Android's "default home app" chooser closed (HomeRole.kt, #98)
     homeAnswered: function (held) { homeAnswered(held); },
     // a calendar the launcher read for the Agenda widget (MainActivity.calendar)
