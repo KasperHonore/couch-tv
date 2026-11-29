@@ -122,49 +122,35 @@ class UpdateRulesTest {
     }
 
     @Test fun stepsSayExactlyWhatToDo() {
-        val phone = UpdateRules.steps(watch = false).joinToString(" ")
-        assertTrue(phone.contains("Downloader"))
-        assertTrue(phone.contains("8180170"))
-        assertTrue(phone.contains("github.com/KasperHonore/couch-tv/releases/latest/download/couch-tv-ontv.apk"))
+        val plain = UpdateRules.steps(watch = false).joinToString(" ")
+        val watch = UpdateRules.steps(watch = true).joinToString(" ")
+        // the family build: its own files only. Upstream's Downloader code and help pages give upstream's APK,
+        // signed with another key, which the TV refuses
+        assertEquals("", UpdateRules.CODE)
+        assertEquals("", UpdateRules.HELP_URL)
+        for (s in listOf(plain, watch)) {
+            assertFalse(s.contains("8180170"))
+            assertFalse(s.contains("joshuaseage"))
+            assertFalse(s.contains("Seagey"))
+        }
+        assertTrue(plain.contains("github.com/KasperHonore/couch-tv/releases/latest/download/couch-tv-ontv.apk"))
+        assertTrue("the Home button version keeps its watch: its own file", watch.contains("github.com/KasperHonore/couch-tv/releases/latest/download/couch-tv-ontv-watch.apk"))
+        assertTrue(UpdateRules.steps(watch = false).first().startsWith("Easiest: press Check for updates now, then Update to."))
+        assertTrue(plain.contains("Phone remote, then Set it up"))
+        assertTrue(plain.contains("If it says App not installed, the TV is usually short of space"))   // a real TCL, 20 Nov 2026
+        // the beginner tests: Back leaves Downloader; Up until the Downloader button lights, Right twice to #
+        assertFalse(plain.contains("press Back"))
+        assertTrue(plain.contains("Up until the Downloader button at the top left turns light, then Right twice, to the # button"))
+        assertFalse(watch.contains("adb "))
         assertTrue(UpdateRules.how(false).contains("cannot install an update by itself"))
-        assertTrue(phone.contains("If it says App not installed, the TV is usually short of space"))   // a real TCL, 20 Nov 2026
-        assertTrue(UpdateRules.steps(watch = false).size <= 8)   // the page shows 8 steps at most
-        val computer = UpdateRules.steps(watch = true).joinToString(" ")
-        // plain words (WORDING-PROPOSAL-0139 3c): the commands stay behind More help on the TV, not here
-        assertTrue(computer.contains("couch-tv-ontv-watch.apk"))
-        assertTrue(computer.contains("couchtv.joshuaseage.com/help/home-button"))
-        assertFalse(computer.contains("adb "))
         assertTrue(UpdateRules.how(true).startsWith("This is the Home button version of Couch TV."))
+        assertTrue(UpdateRules.how(true).contains("Update to"))
+        assertFalse(UpdateRules.how(true).contains("put on from a computer"))
+        for (w in listOf(true, false)) assertTrue(UpdateRules.steps(w).size <= 8)   // the page shows 8 steps at most
         for (s in UpdateRules.steps(false) + UpdateRules.steps(true) + UpdateRules.how(false) + UpdateRules.how(true)) {
             assertFalse("no long dashes: $s", s.contains('–') || s.contains('—'))
             assertFalse("no Beta: $s", s.contains("Beta") || s.contains("coming soon", ignoreCase = true))
         }
-    }
-
-    @Test fun watchVersionIsNotSaidToComeFromAComputer() {
-        // audit 0.13.9 path 12: Make Home open Couch TV puts the watch version on with one press, no computer,
-        // so the update page never says it was put on from a computer; it points at Update to first
-        val how = UpdateRules.how(true)
-        assertFalse(how.contains("put on from a computer"))
-        assertTrue(how.contains("Update to"))
-        assertTrue(how.contains("Make Home open Couch TV again after a Downloader update"))
-        val w = UpdateRules.steps(watch = true)
-        assertTrue(w.first().startsWith("Easiest:"))
-        assertTrue(w.first().contains("Phone remote, then Set it up") && w.first().contains("Update to"))
-        // Downloader's code gives the plain app (no Home button watch): its row warns and says what to press
-        val dl = w.first { it.contains("8180170") }
-        assertTrue(dl.contains("Home opens Google TV again") && dl.contains("Make Home open Couch TV"))
-        assertTrue(w.size <= 8)
-    }
-
-    @Test fun downloaderStepsUseUpAndHashNotBack() {
-        // the beginner tests: Back leaves Downloader; Up until the Downloader button lights, Right twice to #
-        val phone = UpdateRules.steps(watch = false).joinToString(" ")
-        assertFalse(phone.contains("press Back"))
-        assertTrue(phone.contains("press Up again and again until the Downloader button at the top left turns light"))
-        assertTrue(phone.contains("Right twice, to the # button"))
-        // and the way to one button updates next time
-        assertTrue(UpdateRules.steps(watch = false).last().contains("Phone remote, then Set it up"))
     }
 
     // ---------------------------------------------------------------- Matter: one APK, every processor inside
@@ -214,9 +200,9 @@ class UpdateRulesTest {
         // the names and the code every path uses: Update now, Make Home open Couch TV, Downloader, Studio
         assertEquals("couch-tv-ontv.apk", UpdateRules.asset(watch = false))
         assertEquals("couch-tv-ontv-watch.apk", UpdateRules.asset(watch = true))
-        assertEquals("8180170", UpdateRules.CODE)
+        assertEquals("no upstream Downloader code in the family build", "", UpdateRules.CODE)
         val phone = UpdateRules.steps(watch = false).joinToString(" ")
-        assertTrue(phone.contains("Type 8180170"))
+        assertTrue(phone.contains("Type github.com/KasperHonore/couch-tv/releases/latest/download/couch-tv-ontv.apk"))
         assertTrue(phone.contains("github.com/KasperHonore/couch-tv/releases/latest/download/couch-tv-ontv.apk"))
         assertTrue(UpdateRules.steps(watch = true).joinToString(" ").contains("couch-tv-ontv-watch.apk"))
     }

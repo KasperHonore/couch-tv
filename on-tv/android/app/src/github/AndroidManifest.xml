@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The GitHub builds only (the family build's couch-tv-ontv.apk and couch-tv-ontv-watch.apk), never the Play
+     one: "Update to ..." can hand the checked update to Android's own installer when the app's ADB link to the
+     TV is not connected (Update.kt). Android then shows its "update this app?" screen, and asks once to let
+     Couch TV install apps. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <application>
+        <!-- What Android's installer says; only through the app's own PendingIntent. -->
+        <receiver android:name="dev.couchtv.ontv.Update$Result" android:exported="false" />
+    </application>
+</manifest>

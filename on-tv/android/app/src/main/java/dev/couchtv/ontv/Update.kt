@@ -1,12 +1,18 @@
 package dev.couchtv.ontv
 
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import android.net.Uri
 import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -28,8 +34,10 @@ import java.util.concurrent.Executors
  *
  * "Update to ..." installs it, when the app's own ADB link to the TV is connected (Adb.kt): download from
  * GitHub, the launcher's checks, then ADB's shell user installs it (UpdateRules.installScript) and opens
- * Couch TV again. Nothing that fails a check is ever copied to the TV. Without the link, or after a try
- * that failed, the page shows the steps (UpdateRules.steps) and a QR code for them instead.
+ * Couch TV again. Nothing that fails a check is ever copied to the TV. Without the link, a GitHub build
+ * (src/github/AndroidManifest.xml: REQUEST_INSTALL_PACKAGES) hands the same checked file to Android's own
+ * installer, which asks the person at the TV ("update this app?"; the first time, to let Couch TV install
+ * apps). Only where neither can, or after a try that failed, the page shows the steps (UpdateRules.steps).
  */
 object Update {
     private const val TAG = "couchtv.update"
@@ -49,8 +57,22 @@ object Update {
     // an install try failed: show the steps until the next check
     @Volatile private var failed = false
     @Volatile var listener: ((String) -> Unit)? = null
+    // Android's "update this app?" screen is up (the installer path)
+    @Volatile private var asking = false
+    private const val RESULT = "dev.couchtv.ontv.UPDATE_RESULT"
 
     private fun watch() = BuildConfig.BUILD_TYPE == "watch"
+
+    /** This build may hand an update to Android's installer (a GitHub build declares REQUEST_INSTALL_PACKAGES). */
+    private fun systemInstaller(c: Context): Boolean = PlayRules.gitHubDownloads(BuildConfig.FLAVOR) && runCatching {
+        c.packageManager.getPackageInfo(c.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions
+            ?.contains("android.permission.REQUEST_INSTALL_PACKAGES") == true
+    }.getOrDefault(false)
+
+    /** Android lets this app install apps: per app from Android 8, one switch for all before. */
+    private fun mayInstall(c: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) c.packageManager.canRequestPackageInstalls()
+        else @Suppress("DEPRECATION") Settings.Secure.getInt(c.contentResolver, Settings.Secure.INSTALL_NON_MARKET_APPS, 0) == 1
     private fun store(c: Context) = c.applicationContext.getSharedPreferences(STORE, Context.MODE_PRIVATE)
 
     /** Can "Update to ..." install the release this TV knows about, here and now? */
@@ -60,7 +82,7 @@ object Update {
         val s = store(c)
         if (failed || s.getString("other_key", "") == s.getString("latest", "")) return false
         val f = UpdateRules.Found("", "", true, s.getString("url", "") ?: "", s.getString("digest", "") ?: "", s.getLong("size", 0L))
-        return f.installable && Adb.connected
+        return f.installable && (Adb.connected || systemInstaller(c))
     }
 
     fun state(c: Context): String {
@@ -87,9 +109,9 @@ object Update {
             .put("busy", busy)
             .put("progress", progress)
             .put("error", error)
-            // it installs by itself, over its own ADB link (no Android "update this app?" screen)
+            // over its own ADB link it installs by itself (no Android screen); else Android's installer asks
             .put("can_install", can)
-            .put("self", true)
+            .put("self", Adb.connected || !systemInstaller(c))
             // the version an update put on, once it is running: the page says "Updated to ..." once
             .put("updated", if (s.getString("pending", "") == BuildConfig.VERSION_NAME) BuildConfig.VERSION_NAME else "")
             // it cannot install now: the page shows these steps, and the QR code for them, instead of "Update to ..."
@@ -112,8 +134,17 @@ object Update {
         if (on) checkIfDue(c.applicationContext)
     }
 
-    /** From HomeActivity.onResume: the weekly look, only when it is switched on and due. */
-    fun resumed(c: Context) = checkIfDue(c.applicationContext)
+    /**
+     * From HomeActivity.onResume: back from Android's "update this app?" screen without a word (Back), the try
+     * counts as cancelled after a moment; back from the "install unknown apps" switch with it on, the note
+     * asking for it goes. Then the weekly look, only when it is switched on and due.
+     */
+    fun resumed(c: Context) {
+        val app = c.applicationContext
+        if (busy == "installing" && asking) main.postDelayed({ if (busy == "installing" && asking) finish(app, "cancelled") }, 4000)
+        if (error == "allow" && mayInstall(app)) { error = ""; changed(app) }
+        checkIfDue(app)
+    }
 
     private fun checkIfDue(c: Context) {
         val s = store(c)
@@ -169,6 +200,15 @@ object Update {
         val url = s.getString("url", "") ?: ""
         val digest = s.getString("digest", "") ?: ""
         val size = s.getLong("size", 0L)
+        // no ADB link: Android's installer, once Android lets this app install apps (its switch opens, then Update again)
+        val viaAdb = Adb.connected
+        if (!viaAdb && !mayInstall(app)) {
+            error = "allow"
+            changed(app)
+            val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (i.resolveActivity(app.packageManager) != null) main.post { runCatching { app.startActivity(i) } }
+            return
+        }
         busy = "downloading"
         progress = 0
         error = ""
@@ -191,7 +231,17 @@ object Update {
                 busy = "installing"
                 progress = 100
                 changed(app)
-                why = try { put(app, file, latest) } catch (x: Exception) {
+                if (!viaAdb) {
+                    // Android's installer: its screen asks; Result says how it went (the app is stopped on a yes)
+                    try {
+                        store(app).edit().putString("pending", latest).commit()
+                        commit(app, file)
+                        return@execute
+                    } catch (x: Exception) {
+                        Log.w(TAG, "installer: ${x.message}")
+                        why = "failed"
+                    }
+                } else why = try { put(app, file, latest) } catch (x: Exception) {
                     Log.w(TAG, "install: ${x.message}")
                     if (x.message?.startsWith("push failed") == true) UpdateRules.failure(x.message ?: "") else "adb"
                 }
@@ -207,6 +257,61 @@ object Update {
             progress = 0
             error = if (why == "not_newer") "" else why
             changed(app)
+        }
+    }
+
+    private fun finish(c: Context, why: String) {
+        asking = false
+        if (why.isNotEmpty()) store(c).edit().remove("pending").apply()
+        if (why == "other_key") store(c).edit().putString("other_key", store(c).getString("latest", "")).apply()
+        if (why == "failed") failed = true   // the steps instead, until the next check
+        busy = ""
+        progress = 0
+        error = if (why == "cancelled" || why.isEmpty()) "" else why
+        changed(c)
+        File(c.cacheDir, "update").deleteRecursively()
+    }
+
+    /** Hands the checked file to Android's installer (the launcher's Updater.commit). */
+    private fun commit(c: Context, file: File) {
+        val installer = c.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        params.setAppPackageName(c.packageName)
+        val id = installer.createSession(params)
+        installer.openSession(id).use { session ->
+            file.inputStream().use { inp ->
+                session.openWrite(file.name, 0, file.length()).use { out -> inp.copyTo(out); session.fsync(out) }
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            val back = Intent(c, Result::class.java).setAction(RESULT)
+            session.commit(PendingIntent.getBroadcast(c, id, back, flags).intentSender)
+        }
+        file.delete()
+    }
+
+    /**
+     * What Android's installer says (registered in src/github/AndroidManifest.xml, not exported). First it needs
+     * the person at the TV, so its screen is shown; then cancelled, refused, or (seldom seen: Android stops this
+     * app to replace it) done.
+     */
+    class Result : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action != RESULT) return
+            val app = c.applicationContext
+            when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                    val confirm = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                        else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_INTENT)
+                    if (confirm == null) { finish(app, "failed"); return }
+                    try { app.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); asking = true; changed(app) }
+                    catch (e: Exception) { finish(app, "failed") }
+                }
+                PackageInstaller.STATUS_SUCCESS -> finish(app, "")
+                PackageInstaller.STATUS_FAILURE_ABORTED -> finish(app, "cancelled")
+                PackageInstaller.STATUS_FAILURE_CONFLICT -> finish(app, "other_key")
+                PackageInstaller.STATUS_FAILURE_STORAGE -> finish(app, "space")
+                else -> finish(app, "failed")
+            }
         }
     }
 

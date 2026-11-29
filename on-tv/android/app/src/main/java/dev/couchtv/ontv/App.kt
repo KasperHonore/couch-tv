@@ -309,6 +309,15 @@ object HisenseAllow {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         App.startService(c)
+        // Updated over itself (Android's installer, or pm install): Android often leaves the Home button watch marked
+        // crashed and unbound (a real Chromecast with Google TV, Android 14), so Home opens Google's home. Once it has
+        // had a few seconds to come back by itself, it is switched off and on again (HisenseAllow.rebindWatch).
+        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED && Variant.hasWatch) {
+            val app = c.applicationContext
+            val h = android.os.Handler(android.os.Looper.getMainLooper())
+            h.postDelayed({ HisenseAllow.rebindWatch(app) }, 8_000)
+            h.postDelayed({ HisenseAllow.rebindWatch(app) }, 20_000)   // once more, for a slow TV (nothing happens when it is bound)
+        }
         // Xiaomi with "Couch TV in PatchWall's place": after a restart too (the screen-on receiver is not running yet then).
         if (i.action == Intent.ACTION_BOOT_COMPLETED) FireHome.onScreenOn()
     }

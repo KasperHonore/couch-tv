@@ -21,13 +21,18 @@ import org.json.JSONObject
  */
 object UpdateRules {
     const val REPO = "KasperHonore/couch-tv"   // the family build's own releases (upstream: Seagey/couch-tv)
-    /** Downloader's short code for couch-tv-ontv.apk (the same code the Setup app and couch-tv Studio give). */
-    const val CODE = "8180170"
+    /**
+     * Downloader's short code: none for the family build. Upstream's code (8180170) fetches upstream's APK, signed
+     * with another key, which this TV refuses ("App not installed"); the steps give the fork's own address instead.
+     */
+    const val CODE = ""
     const val ASSET = "couch-tv-ontv.apk"
     const val WATCH_ASSET = "couch-tv-ontv-watch.apk"
 
-    /** The same steps on a phone (the QR code under them). */
-    const val HELP_URL = "https://couchtv.joshuaseage.com/help/update-couch-tv/"
+    /** The same steps on a phone (the QR code under them): none for the family build (upstream's help pages describe upstream's files). */
+    const val HELP_URL = ""
+    /** Where Downloader or a computer gets this build's files: the fork's own latest release. */
+    fun latestUrl(asset: String) = "github.com/$REPO/releases/latest/download/$asset"
     /** Where the checked file goes for ADB's shell user to install it, and what the install said. */
     const val TMP_APK = "/data/local/tmp/couch-tv-update.apk"
     const val TMP_LOG = "/data/local/tmp/couch-tv-update.txt"
@@ -184,27 +189,19 @@ object UpdateRules {
      * app, which has no Home button watch, so after that Home opens Google's home again until the press.
      */
     fun how(watch: Boolean): String =
-        if (watch) "This is the Home button version of Couch TV. Update it with Update to (Let the phone press keys on), or press Make Home open Couch TV again after a Downloader update. Your settings stay."
-        else "Couch TV cannot install an update by itself on this TV right now. Put the new version on the same way as before, over this one. Your settings stay."
+        if (watch) "This is the Home button version of Couch TV. Update to did not work this time: try it once more, or put the new version on over this one with one of these. Your settings stay."
+        else "Couch TV cannot install an update by itself on this TV right now. Put the new version on over this one with one of these. Your settings stay."
 
-    /** The exact steps, one per row on the TV. */
-    fun steps(watch: Boolean): List<String> =
-        if (watch) listOf(
-            "Easiest: on the TV, open Couch TV, press Settings, Phone remote, then Set it up, and follow the steps. Then come back here and press Update to. It keeps the Home button.",
-            "Or with Downloader: type $CODE in Downloader and press Install. Downloader gets the plain version, so Home opens Google TV again: open Couch TV and press Make Home open Couch TV once more. Your settings stay.",
-            "Or on a computer: download $WATCH_ASSET from github.com/$REPO/releases/latest and put it on the same way as before, over this one. The help page, couchtv.joshuaseage.com/help/home-button, has every step.",
-            "Open Couch TV again from your apps.")
-        else listOf(
-            "Press Home, then open Downloader from your apps. Not there? Find Downloader by AFTVnews in the TV's app store and install it first.",
-            // the beginner tests (TCL, Toshiba, 19 to 21 Nov 2026): Back leaves Downloader. Up climbs the page
-            // until the Downloader button at the top left lights, then Right twice reaches the # code box.
-            "If Downloader opens on a news page, press Up again and again until the Downloader button at the top left turns light. Then press Right twice, to the # button, and press OK.",
-            "Type $CODE and press the tick (or Go). If the TV asks whether Downloader may install apps, allow it.",
-            "Press Install, then Done. Your settings stay.",
-            // a real TCL, 20 Nov 2026: Downloader kept five old copies, the TV ran short of space,
-            // and Android said only "App not installed"
-            "If it says App not installed, the TV is usually short of space. In Downloader, open Files, delete the old couch-tv-ontv files, then type $CODE again.",
-            "Open Couch TV again from your apps.",
-            "If the code gives the version you already have, type this address in the box instead: github.com/$REPO/releases/latest/download/$ASSET",
-            "Next time it is one button: open Couch TV, press Settings, Phone remote, then Set it up. After that, Home settings, Updates, Update to.")
+    /** The exact steps, one per row on the TV (the family build: its own files, never upstream's). */
+    fun steps(watch: Boolean): List<String> {
+        val asset = asset(watch)
+        return listOf(
+            "Easiest: press Check for updates now, then Update to. The first time, Android asks to let Couch TV install apps: allow it, come back and press Update to again.",
+            "Or without Android asking: on the TV, open Couch TV, press Settings, Phone remote, then Set it up, and follow the steps. Then Update to installs it by itself.",
+            "Or with Downloader: open Downloader from your apps (not there? install Downloader by AFTVnews from the TV's app store). Press Up until the Downloader button at the top left turns light, then Right twice, to the # button.",
+            "Type ${latestUrl(asset)} in the box and press Go, then Install and Done. If the TV asks whether Downloader may install apps, allow it.",
+            "If it says App not installed, the TV is usually short of space: in Downloader, open Files, delete the old couch-tv-ontv files and try again.",
+            "Or on a computer: download $asset from github.com/$REPO/releases/latest and put it on over this one, the same way as before.",
+            "Open Couch TV again from your apps. Your settings stay.")
+    }
 }
