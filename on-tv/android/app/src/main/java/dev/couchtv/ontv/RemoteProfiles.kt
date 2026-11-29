@@ -12,7 +12,8 @@ import android.view.KeyEvent
  * BenQ GP520 remote RCI078/079 (1d5a:c080): recorded button by button on the projector against the manual's
  * numbering (issue #9, the BenQ comment). Its scan codes are the Linux keys its key layout gives (KEY_F5 is 63).
  * YouTube and Netflix both arrive as KEY_UNKNOWN (240), so only the Android key tells them apart; Netflix is
- * STEM_1 there, YouTube's Android key was not seen, so it is not named.
+ * STEM_1 there and YouTube is BUTTON_3 (both seen on the projector). Voice search (KEY_SEARCH) never reaches Couch TV:
+ * Android hands it to Google's Assistant first.
  */
 object RemoteProfiles {
     const val CHROMECAST = "18d1:9450"
@@ -43,7 +44,11 @@ object RemoteProfiles {
 
     fun label(remote: String, keyCode: Int, scanCode: Int): String? = when (remote) {
         CHROMECAST -> CHROMECAST_KEYS[keyCode]
-        BENQ -> BENQ_SCANS[scanCode] ?: if (keyCode == KeyEvent.KEYCODE_STEM_1) "Netflix" else null
+        BENQ -> BENQ_SCANS[scanCode] ?: when (keyCode) {
+            KeyEvent.KEYCODE_STEM_1 -> "Netflix"
+            KeyEvent.KEYCODE_BUTTON_3 -> "YouTube"
+            else -> null
+        }
         else -> null
     }
 

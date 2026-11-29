@@ -10965,11 +10965,12 @@
   // ring the arrows' ring, p pill [x, y, w, h], h half of a rocker [x, y, w, h], side a key on the remote's edge
   // [x, y, w, h]. lock: never changes. never: never reaches Couch TV (tested). sc: icon scale, fs: text size.
   //
-  // The BenQ GP520 remote (RCI078/079): positions in points on page 21 of BenQ's GP520 manual.
+  // The BenQ GP520 remote (RCI078/079): positions in points on page 21 of BenQ's GP520 manual. Every button tested on
+  // the projector (29 Nov) arrives, except Voice search: KEY_SEARCH, which Android hands to Google's Assistant first.
   var RB_BENQ = [
     { name: "Power", s: "c", g: [92.3, 81.9, 6.1], icon: "power", lock: true },
     { name: "Source", s: "c", g: [133.8, 81.8, 6.2], icon: "source" },
-    { name: "Voice search", s: "c", g: [113.15, 97.05, 7.75], icon: "mic" },
+    { name: "Voice search", s: "c", g: [113.15, 97.05, 7.75], icon: "mic", never: true },
     { name: "Profiles", s: "c", g: [92.75, 103.95, 6.45], icon: "person" },
     { name: "Dashboard", s: "c", g: [133.45, 103.85, 6.45], icon: "gear" },
     { name: "Arrows", s: "ring", g: [113.1, 136.7, 27.1], lock: true,
@@ -10979,7 +10980,7 @@
     { name: "HDMI source", s: "c", g: [133.45, 169.65, 6.45], icon: "tv" },
     { name: "Home", s: "c", g: [113.15, 176.65, 7.75], icon: "home", lock: true },
     { name: "Zoom in", s: "h", g: [86.3, 185.3, 13.6, 17.4], icon: "plus" },
-    { name: "Zoom out", s: "h", g: [86.3, 202.7, 13.6, 17.4], icon: "minus", never: true },
+    { name: "Zoom out", s: "h", g: [86.3, 202.7, 13.6, 17.4], icon: "minus" },
     { name: "Volume up", s: "h", g: [126.2, 185.3, 13.6, 17.4], icon: "plus", lock: true },
     { name: "Volume down", s: "h", g: [126.2, 202.7, 13.6, 17.4], icon: "minus", lock: true },
     { name: "Screen adjustment", s: "c", g: [113.15, 202.95, 7.75], icon: "adjust" },
