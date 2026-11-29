@@ -401,7 +401,8 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
                     val now = System.currentTimeMillis()
                     if (now - lastHomeChange < 2_000) throw ApiError(429, "too soon: wait a moment and try again")
                     lastHomeChange = now
-                    App.setHomeEnabled(App.instance, on)
+                    // Couch TV the only home on the TV (family issue #1): off is refused, the alias stays on
+                    if (!App.setHomeEnabled(App.instance, on)) return json(409, err(SetupWords.ONLY_HOME).put("reason", HomeGuard.ONLY_HOME))
                     Log.i(TAG, "use as home screen switched ${if (on) "on" else "off"} over the API from ${s.remoteIpAddress}")
                 }
                 FireHome.poke()

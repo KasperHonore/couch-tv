@@ -550,7 +550,8 @@ out every computer, so reconnect yours afterwards).
   once), `watch` whether the Home button watch is running. `POST` needs `Content-Type:
   application/json` and a real `true` or `false` (anything else is a 400), switches only couch-tv's
   own home (never the TV's launcher or setup app), and answers 429 if asked to flip it again within
-  two seconds.
+  two seconds. In the family fork, `{"on": false}` answers 409 (`"reason": "only_home"`) while Couch TV
+  is the only home on the TV, and the home stays on.
 - Each person has their own app order on this TV (one dock per person, started from the order the TV had
   before). `GET /api/app-order?who=<id>` reads one person's, `POST /api/app-order` takes an optional
   `"who"`; without one it is the person on the couch now, so the phone's Arrange apps changes that

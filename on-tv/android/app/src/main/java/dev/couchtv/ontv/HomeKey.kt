@@ -126,7 +126,8 @@ object HomeKey {
     private const val TURNED_ON = "home_turned_on"
     private fun turnedOn(app: Context) = store(app).getBoolean(TURNED_ON, false)
     private fun undoHome(app: Context) {
-        if (turnedOn(app)) { runCatching { App.setHomeEnabled(app, false) }; Log.i(TAG, "home off again") }
+        // Couch TV the only home on the TV (family issue #1): the alias stays on, and the flag still goes
+        if (turnedOn(app)) Log.i(TAG, if (runCatching { App.setHomeEnabled(app, false) }.getOrDefault(true)) "home off again" else "home stays on: ${HomeGuard.ONLY_HOME}")
         store(app).edit().remove(TURNED_ON).commit()
     }
 

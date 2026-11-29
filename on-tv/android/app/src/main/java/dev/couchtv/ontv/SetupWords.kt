@@ -230,9 +230,14 @@ object SetupWords {
     const val UNDO_CONFIRM_TITLE = "Undo Couch TV?"
     const val UNDO_CONFIRM_LINE = "Your TV's own home comes back on the Home button. You can set Couch TV up again any time."
     const val UNDO_KEEP = "Keep Couch TV"
+    /** Family issue #1: Couch TV is the only home on this TV (HomeGuard), so switching it off was refused. Also the phone API's 409. */
+    const val ONLY_HOME = "Couch TV is the only home screen on this TV, so it stays on."
     const val UNDO_DONE_TITLE = "Your TV is back to normal"
     const val UNDO_DONE_LINE = "Press Home to see your TV's own home. Want to remove the Couch TV app too?"
     const val UNDO_REMOVE = "Remove Couch TV"
+    /** Undo while Couch TV is the only home (HomeGuard): the rest is undone, the home stays, and no Remove button. */
+    const val UNDO_KEPT_TITLE = "Couch TV stays your home"
+    const val UNDO_KEPT_LINE = "$ONLY_HOME Everything else is back to normal."
     const val NOT_NOW = "Not now"
 
     const val HELP_ITEM = "Help"

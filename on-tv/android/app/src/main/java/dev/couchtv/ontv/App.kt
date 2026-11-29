@@ -117,8 +117,25 @@ class App : Application() {
         fun homeEnabled(c: Context) = c.packageManager.getComponentEnabledSetting(ComponentName(c, "${c.packageName}.HomeAlias")) ==
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
-        fun setHomeEnabled(c: Context, on: Boolean) = c.packageManager.setComponentEnabledSetting(ComponentName(c, "${c.packageName}.HomeAlias"),
-            if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        /**
+         * Switches the home alias on or off. Off is refused (false, logged) while Couch TV is the only home on the TV
+         * (HomeGuard, family issue #1): the alias then stays as it is. On is never refused. True when done.
+         */
+        fun setHomeEnabled(c: Context, on: Boolean): Boolean {
+            if (!on && homeEnabled(c) && !HomeGuard.mayTurnOff(otherHomes(c), c.packageName)) {
+                Log.w("couchtv", "home alias stays on: ${HomeGuard.ONLY_HOME} (no other home on this TV)")
+                return false
+            }
+            c.packageManager.setComponentEnabledSetting(ComponentName(c, "${c.packageName}.HomeAlias"),
+                if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+            return true
+        }
+
+        /** The enabled HOME activities Android lists ("package/class"; the manifest's <queries> lets it see them), or null if it cannot say. */
+        private fun otherHomes(c: Context): List<String>? = runCatching {
+            c.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+                .mapNotNull { r -> r.activityInfo?.let { "${it.packageName}/${it.name}" } }
+        }.getOrNull()
     }
 }
 

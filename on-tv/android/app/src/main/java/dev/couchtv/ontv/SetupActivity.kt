@@ -65,6 +65,9 @@ class SetupActivity : Activity() {
     private var askSince = 0L
     private var awaitingRole = false
     private var declined = false
+    // Couch TV is the only home on this TV (HomeGuard, family issue #1): switching it off was refused, so step 1 and
+    // the undo screen say it stays on instead of "declined" or "back to normal"
+    private var onlyHome = false
     private var inFront = false
     private var broughtBack = false
     // when this screen last went behind something while asking (HomeAsk.askAfterAway), and when Android's request went out (HomeAsk.answer)
@@ -102,7 +105,8 @@ class SetupActivity : Activity() {
         askSince = 0L; awaitingRole = false
         main.removeCallbacks(ask); main.removeCallbacks(bringBack)
         Store.putStr(HomeAsk.PENDING_KEY, null)
-        if (!HomeRole.held(this)) { App.setHomeEnabled(this, false); FireHome.poke(); Store.putStr(HomeAsk.BLOCKED_KEY, reason) }
+        // the only home on the TV: it stays on and nothing is remembered as blocked (the alias is not off)
+        if (!HomeRole.held(this)) { if (App.setHomeEnabled(this, false)) { FireHome.poke(); Store.putStr(HomeAsk.BLOCKED_KEY, reason) } else onlyHome = true }
         android.util.Log.w("couchtv.homeask", "use as home screen: gave up asking ($reason)")
         refresh()
     }
@@ -173,7 +177,9 @@ class SetupActivity : Activity() {
             SetupSteps.Screen.UNDO_CONFIRM -> step = screens.step(0, SetupWords.UNDO_CONFIRM_TITLE, SetupWords.UNDO_CONFIRM_LINE, SetupWords.UNDO_KEEP,
                 { show(SetupSteps.Screen.SETTINGS, SetupSettings.Item.UNDO) }, primaryKind = SetupLook.Kind.GHOST,
                 second = SetupWords.UNDO_ITEM, secondKind = SetupLook.Kind.INK, onSecond = { undoCouchTv(); show(SetupSteps.Screen.UNDO_DONE) })
-            SetupSteps.Screen.UNDO_DONE -> step = screens.step(0, SetupWords.UNDO_DONE_TITLE, SetupWords.UNDO_DONE_LINE, SetupWords.NOT_NOW,
+            // the only home on the TV: removing the app would leave no home either, so no Remove button
+            SetupSteps.Screen.UNDO_DONE -> step = if (onlyHome) screens.step(0, SetupWords.UNDO_KEPT_TITLE, SetupWords.UNDO_KEPT_LINE, SetupWords.DONE, { finish() })
+                else screens.step(0, SetupWords.UNDO_DONE_TITLE, SetupWords.UNDO_DONE_LINE, SetupWords.NOT_NOW,
                 { finish() }, primaryKind = SetupLook.Kind.GHOST,
                 second = SetupWords.UNDO_REMOVE, secondKind = SetupLook.Kind.INK, onSecond = { removeMe() })
             SetupSteps.Screen.SETTINGS -> {
@@ -200,11 +206,14 @@ class SetupActivity : Activity() {
     private fun buildHomeStep(): SetupScreens.Step {
         val k = homeStepNow(); shownStep = k
         val second = SetupWords.homeStepSecond(k)
-        return screens.step(1, SetupWords.HOME_TITLE, SetupWords.homeStepLine(k, declined, explainReason()), SetupWords.homeStepButton(k), { homeStepPressed() },
+        return screens.step(1, SetupWords.HOME_TITLE, homeLine(k), SetupWords.homeStepButton(k), { homeStepPressed() },
             second = second, secondKind = if (k == SetupSteps.HomeStep.EXPLAIN) SetupLook.Kind.LINK else SetupLook.Kind.GHOST,
             onSecond = { if (shownStep == SetupSteps.HomeStep.EXPLAIN) show(SetupSteps.Screen.HOME_HELP) else show(SetupSteps.Screen.OPEN_STEP) },
             settings = { show(SetupSteps.Screen.SETTINGS) })
     }
+
+    private fun homeLine(k: SetupSteps.HomeStep, busy: String = "") =
+        if (onlyHome) SetupWords.ONLY_HOME else SetupWords.homeStepLine(k, declined && !App.homeEnabled(this), explainReason(), busy)
 
     private fun homeStepPressed() {
         when (homeStepNow()) {
@@ -307,7 +316,9 @@ class SetupActivity : Activity() {
     private fun undoCouchTv() {
         askSince = 0L; awaitingRole = false; main.removeCallbacks(ask); main.removeCallbacks(bringBack)
         Store.putStr(HomeAsk.PENDING_KEY, null)
-        App.setHomeEnabled(this, false); FireHome.poke()
+        // the only home on the TV (HomeGuard): the home stays on, the rest is undone, and UNDO_DONE says so
+        onlyHome = !App.setHomeEnabled(this, false)
+        FireHome.poke()
         val canWrite = checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == android.content.pm.PackageManager.PERMISSION_GRANTED
         when (SetupSettings.undoWatch(Variant.hasWatch, WatchService.connected, canWrite)) {
             "self" -> if (!WatchService.switchOff() && canWrite) watchOutOfList()
@@ -315,7 +326,7 @@ class SetupActivity : Activity() {
         }
         // set up again from step 1 next time
         Store.putStr(SetupSteps.DONE_KEY, null)
-        android.util.Log.i("couchtv.setup", "undo couch tv: home off, watch off")
+        android.util.Log.i("couchtv.setup", "undo couch tv: ${if (onlyHome) "home stays on (${HomeGuard.ONLY_HOME})" else "home off"}, watch off")
     }
     private fun watchOutOfList() = runCatching {
         val cur = Settings.Secure.getString(contentResolver, "enabled_accessibility_services")
@@ -362,10 +373,10 @@ class SetupActivity : Activity() {
      */
     private fun turnHomeOn() {
         if (askSince > 0) return
-        declined = false
+        declined = false; onlyHome = false
         val plan = plan()
         android.util.Log.i("couchtv.homeask", "use as home screen pressed: $plan")
-        if (plan == HomeAsk.Plan.EXPLAIN) { if (App.homeEnabled(this)) App.setHomeEnabled(this, false); refresh(); return }
+        if (plan == HomeAsk.Plan.EXPLAIN) { if (App.homeEnabled(this)) onlyHome = !App.setHomeEnabled(this, false); refresh(); return }
         App.setHomeEnabled(this, true); FireHome.poke()
         // No computer: Android's own "default home app" request (plain Android TV 10+), else its Home settings.
         // Not at once: Android needs a moment to take in the alias just switched on (HomeAsk.kt).
@@ -424,7 +435,8 @@ class SetupActivity : Activity() {
             when (answer) {
                 HomeAsk.Answer.HOME -> Store.putStr(HomeAsk.BLOCKED_KEY, null)
                 HomeAsk.Answer.NO_QUESTION -> giveUp(HomeAsk.NO_QUESTION)
-                HomeAsk.Answer.DECLINED -> if (!HomeAsk.keepAliasOn(held)) { App.setHomeEnabled(this, false); FireHome.poke(); declined = true }
+                // the only home on the TV: it stays on, so not "declined" (the alias is not off)
+                HomeAsk.Answer.DECLINED -> if (!HomeAsk.keepAliasOn(held)) { if (App.setHomeEnabled(this, false)) { FireHome.poke(); declined = true } else onlyHome = true }
             }
         }
         refresh()
@@ -482,7 +494,7 @@ class SetupActivity : Activity() {
                     return
                 }
                 val busy = if (k == SetupSteps.HomeStep.BUSY) runCatching { org.json.JSONObject(HomeKey.state(this)).optString("words") }.getOrDefault("") else ""
-                s.line.text = SetupWords.homeStepLine(k, declined && !App.homeEnabled(this), explainReason(), busy)
+                s.line.text = homeLine(k, busy)
                 s.primary.alpha = if (k == SetupSteps.HomeStep.ASKING || k == SetupSteps.HomeStep.BUSY) 0.6f else 1f
             }
             SetupSteps.Screen.OPEN_STEP -> s.chip?.visibility = if (homeIsOn()) View.VISIBLE else View.GONE
