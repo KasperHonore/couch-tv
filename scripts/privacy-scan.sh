@@ -71,8 +71,9 @@ RULES=(
   "local-hostname|[A-Za-z0-9-]+\.local([^A-Za-z0-9]|$)"
   "home-network-hostname|[A-Za-z0-9-]+\.(lan|home\.arpa|ts\.net)([^A-Za-z0-9.-]|$)"
 )
-# Text that is allowed to match (placeholders and public noreply addresses). Per line, extended regex.
-ALLOW='users\.noreply\.github\.com|@example\.(com|org)|your-computer\.local|homeassistant\.local|my-computer\.local|example\.local|<your-computer>\.local|x@y\.z|@types/|@vitejs/|@rolldown/|@oxc-project/|@emnapi/|@napi-rs/|@tybys/|@babel/|@esbuild/|@rollup/|@img/|\.local\.(plist|service)|_tcp\.local\.|@[23]x\.(jpg|png|webp)'
+# Text that is allowed to match (placeholders, public noreply addresses, plex.tv's api/home/users path, which
+# is not a home folder, and the made-up home addresses the Immich and Plex examples and tests use). Per line, extended regex.
+ALLOW='(^|[^0-9.])(192\.168\.1\.(20|2|9)|10\.0\.0\.[25]|172\.20\.1\.1)([^0-9]|$)|api/home/users|users\.noreply\.github\.com|@example\.(com|org)|your-computer\.local|homeassistant\.local|my-computer\.local|example\.local|<your-computer>\.local|x@y\.z|@types/|@vitejs/|@rolldown/|@oxc-project/|@emnapi/|@napi-rs/|@tybys/|@babel/|@esbuild/|@rollup/|@img/|\.local\.(plist|service)|_tcp\.local\.|@[23]x\.(jpg|png|webp)'
 
 echo "== 2. generic checks (private addresses, emails, phones, paths)"
 for rule in "${RULES[@]}"; do

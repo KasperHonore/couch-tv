@@ -109,12 +109,12 @@ class PlexTest {
                             .put("connections", JSONArray()
                                 .put(JSONObject().put("uri", "https://relay.plex.direct:8443").put("local", false).put("relay", true))
                                 .put(JSONObject().put("uri", remote).put("local", false))
-                                .put(JSONObject().put("uri", "http://192.168.0.9:32400").put("local", true))
+                                .put(JSONObject().put("uri", "http://192.168.1.9:32400").put("local", true))
                                 .put(JSONObject().put("uri", local).put("local", true)))))
                     else -> Plex.Resp(404, "text/plain", ByteArray(0))
                 }
             }
-            val base = listOf(local, remote, "https://relay.plex.direct:8443", "http://192.168.0.9:32400").firstOrNull { url.startsWith(it) }
+            val base = listOf(local, remote, "https://relay.plex.direct:8443", "http://192.168.1.9:32400").firstOrNull { url.startsWith(it) }
                 ?: throw IOException("unknown host")
             if (base in down) throw IOException("unreachable")
             val token = headers["X-Plex-Token"]
@@ -178,7 +178,7 @@ class PlexTest {
         val link = env.links["anna"]!!
         assertEquals(machine, link.getString("server_id"))          // the owned server, not the shared one
         assertEquals("Home server", link.getString("server_name"))
-        assertEquals(listOf(local, remote, "https://relay.plex.direct:8443", "http://192.168.0.9:32400"),
+        assertEquals(listOf(local, remote, "https://relay.plex.direct:8443", "http://192.168.1.9:32400"),
             (0 until link.getJSONArray("connections").length()).map { link.getJSONArray("connections").getString(it) })
         val text = link.toString()
         assertFalse(text.contains(tokA)); assertFalse(text.contains(acctA))
