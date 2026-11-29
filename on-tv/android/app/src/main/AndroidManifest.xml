@@ -55,6 +55,8 @@
         <package android:name="com.audible.application.firetv" />
         <package android:name="com.google.android.apps.tv.launcherx" />
         <package android:name="com.google.android.tvlauncher" />
+        <!-- Family fork (#3): the YouTube button opens it while launcherx is switched off (WatchService). -->
+        <package android:name="com.google.android.youtube.tv" />
     </queries>
 
     <application
