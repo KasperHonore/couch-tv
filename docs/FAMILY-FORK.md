@@ -74,6 +74,8 @@ upstream version, start again at `.1`. The TV only installs a higher `versionCod
 - **The on-TV layout** (`html.redesign`): clock, glass controls, the app row, captions, idle fade, the picture frame.
 - **Households and profiles** (Phase 1: `Household.kt`, `Effective.kt`, `Session.kt`), People in Home settings.
 - **Danish** throughout, including the Immich phone page.
+- **YouTube button with launcherx off** (#3, `WatchKeys.kt`, `WatchService.kt`): while Google TV's home is switched
+  off, the Home button watch catches `KEYCODE_BUTTON_3` (Android hands it to launcherx) and opens YouTube itself.
 - `scripts/privacy-scan.sh` allows plex.tv's `api/home/users` path and the made-up example addresses in the tests.
 
 Background and decisions: `docs/PRODUCT_SPECIFICATION.md` and `docs/SPEC-GAP-ANALYSIS.md`.

@@ -13,7 +13,8 @@ import android.view.accessibility.AccessibilityEvent
  *
  * On Xiaomi with "Couch TV in PatchWall's place" on, it also filters keys, for one key only (see
  * onKeyEvent). Key filtering is requested at run time only then, so on every other TV, and on a
- * Xiaomi with the switch off, no key passes through this app.
+ * Xiaomi with the switch off, no key passes through this app. The same goes for Hisense's Home key
+ * and, family fork (#3), the YouTube button while Google TV's home (launcherx) is switched off (WatchKeys).
  */
 class WatchService : AccessibilityService() {
     override fun onServiceConnected() {
@@ -22,8 +23,12 @@ class WatchService : AccessibilityService() {
         if (!mayAct()) { DisclosureActivity.show(this); return }
         start()
     }
-    private fun start() { connected = true; FireHome.readHomes(); applyKeyFilter(); FireHome.onWatchConnected() }
-    override fun onDestroy() { connected = false; if (instance === this) instance = null; super.onDestroy() }
+    private fun start() { connected = true; FireHome.readHomes(); watchLauncherx(); applyKeyFilter(); FireHome.onWatchConnected() }
+    override fun onDestroy() {
+        connected = false; if (instance === this) instance = null
+        if (lxWatching) { lxWatching = false; runCatching { unregisterReceiver(lxChanged) } }
+        super.onDestroy()
+    }
     override fun onInterrupt() {}
     private fun mayAct() = PlayRules.watchMayAct(BuildConfig.FLAVOR, Variant.agreed())
 
@@ -49,20 +54,49 @@ class WatchService : AccessibilityService() {
         if (!mayAct()) return false
         // Hisense Google TV (#202): Home from inside an app went app -> Google home -> couch-tv,
         // a few seconds of the Google home. Catch the key and open couch-tv directly (one open, on release).
-        if (e.keyCode == KeyEvent.KEYCODE_HOME && catchesHome()) {
-            if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) App.openHome()
-            return true
+        // Only checked for Home: catchesHome reads a setting, the other keys need no read.
+        val home = e.keyCode == KeyEvent.KEYCODE_HOME && catchesHome()
+        return when (WatchKeys.decide(e.keyCode, e.action, e.isCanceled, home, FireHome.replacePatchWall, launcherxOff)) {
+            WatchKeys.Act.PASS -> false
+            WatchKeys.Act.SWALLOW -> true
+            WatchKeys.Act.OPEN_HOME -> { App.openHome(); true }
+            WatchKeys.Act.OPEN_YOUTUBE -> { openYouTube(); true }
         }
-        if (e.keyCode != KeyEvent.KEYCODE_BUTTON_5 || !FireHome.replacePatchWall) return false
-        if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) App.openHome()
-        return true
     }
 
     private fun catchesHome() = isHisense && App.homeEnabled(App.instance)
 
+    /** Family fork (#3): the YouTube button while launcherx is off. YouTube missing: nothing happens. */
+    private fun openYouTube() {
+        runCatching {
+            val i = packageManager.getLeanbackLaunchIntentForPackage(WatchKeys.YOUTUBE)
+                ?: packageManager.getLaunchIntentForPackage(WatchKeys.YOUTUBE) ?: return
+            startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /** launcherx switched on or off (or installed, removed): read it again and ask for keys or stop. */
+    private val lxChanged = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: android.content.Intent) { applyKeyFilter() }
+    }
+    private var lxWatching = false
+    private fun watchLauncherx() {
+        if (lxWatching) return
+        val f = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_PACKAGE_CHANGED); addAction(android.content.Intent.ACTION_PACKAGE_ADDED)
+            addAction(android.content.Intent.ACTION_PACKAGE_REMOVED)
+            addDataScheme("package"); addDataSchemeSpecificPart(WatchKeys.LAUNCHERX, android.os.PatternMatcher.PATTERN_LITERAL)
+        }
+        lxWatching = runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(lxChanged, f, RECEIVER_NOT_EXPORTED) else registerReceiver(lxChanged, f)
+            true
+        }.getOrDefault(false)
+    }
+
     private fun applyKeyFilter() {
+        launcherxOff = WatchKeys.launcherxOff(packageManager)
         val info = serviceInfo ?: return
-        val want = FireHome.replacePatchWall || isHisense
+        val want = WatchKeys.wantsKeys(FireHome.replacePatchWall, isHisense, launcherxOff)
         val has = info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0
         if (want == has) return
         info.flags = if (want) info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
@@ -72,6 +106,8 @@ class WatchService : AccessibilityService() {
 
     companion object {
         @Volatile var connected = false
+        /** Google TV's home (launcherx) is installed and switched off (#3): read on connect and when it changes, never per key. */
+        @Volatile var launcherxOff = false; private set
         private val isHisense = android.os.Build.MANUFACTURER.equals("Hisense", ignoreCase = true)
         @Volatile private var instance: WatchService? = null
         /** After "patchwall_replace" changes: start or stop filtering keys straight away. */
