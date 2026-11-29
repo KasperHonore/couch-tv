@@ -101,13 +101,67 @@
   var $ = function (id) { return document.getElementById(id); };
   var STATE = null;
 
+  // Danish when the phone is set to Danish; English otherwise (the words below are the page's own English)
+  var DA = /^da\b/i.test(navigator.language || "") ? {
+    "Asking the TV...": "Spørger tv'et...",
+    "The TV had to forget its Immich key. Please sign in again.": "Tv'et måtte glemme sin Immich-nøgle. Log ind igen.",
+    "Immich: ": "Immich: ",
+    "Looking for Immich there...": "Leder efter Immich der...",
+    "Signing in...": "Logger ind...",
+    "Checking the key...": "Tjekker nøglen...",
+    "Signed in as {user}. Which album should the TV show?": "Logget ind som {user}. Hvilket album skal tv'et vise?",
+    "you": "dig",
+    "Getting your albums...": "Henter dine albummer...",
+    "No albums yet. Make one in Immich, then open this page again.": "Ingen albummer endnu. Lav et i Immich, og åbn så siden igen.",
+    " photo": " billede", " photos": " billeder", " · shared": " · delt",
+    "Reading {name}...": "Læser {name}...",
+    "{name}: {n} photos. They show behind the clock on the TV in a moment.": "{name}: {n} billeder. De vises på tv'et om et øjeblik.",
+    "{name} has no photos the TV can show (videos are left out).": "{name} har ingen billeder, tv'et kan vise (videoer springes over).",
+    "Signed out. The TV shows its built-in scenes again.": "Logget ud. Tv'et viser sine indbyggede scener igen.",
+    "Open this page from the QR code on the TV.": "Åbn siden fra QR-koden på tv'et.",
+    "The TV answered {status}": "Tv'et svarede {status}"
+  } : null;
+  function L(en, vars) {
+    var s = DA && DA[en] != null ? DA[en] : en;
+    if (vars) s = s.replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; });
+    return s;
+  }
+  if (DA) {
+    document.documentElement.lang = "da";
+    var STATIC = [
+      ["h1", "Billeder på tv'et"],
+      ["#lead", "Log ind i Immich, og vælg så det album, der skal vises på tv'et."],
+      ["label[for=url]", "Din Immich-adresse"],
+      ["#instance .note", "Adressen, du åbner Immich på i en browser. Den skal starte med https://. Almindelig http:// virker kun for en adresse derhjemme, fx http://192.168.1.20:2283."],
+      ["#url-go", "Næste"],
+      ["#login .warn", "Denne Immich bruger almindelig http://, så din adgangskode sendes ubeskyttet over dit hjemmenetværk. Det er sikrere at indsætte en API-nøgle."],
+      ["label[for=email]", "E-mail"],
+      ["label[for=pw]", "Adgangskode"],
+      ["#go", "Log ind"],
+      ["#login .note", "Tv'et laver sin egen nøgle i din Immich, kaldet \"Couch TV\", som kun kan se albummer og billeder. Din adgangskode gemmes ikke. Du kan fjerne nøglen når som helst i Immich: Kontoindstillinger, API-nøgler."],
+      ["#use-key", "Brug en API-nøgle i stedet"],
+      ["#keyform .warn", "Denne Immich bruger almindelig http://, så nøglen sendes ubeskyttet over dit hjemmenetværk."],
+      ["label[for=key]", "Immich API-nøgle"],
+      ["#keyform .note", "I Immich: Kontoindstillinger, API-nøgler, Ny API-nøgle. Giv den kun disse tilladelser: album.read, asset.read og asset.view. En nøgle, der må alt, afvises."],
+      ["#key-go", "Brug denne nøgle"],
+      ["#use-pw", "Log ind med e-mail i stedet"],
+      ["#out", "Log Immich ud på tv'et"],
+      ["#done b", "Færdig"],
+      ["#done-text", "Billederne er på vej til tv'et."],
+      ["#again", "Vælg et andet album"]
+    ];
+    STATIC.forEach(function (x) { Array.prototype.forEach.call(document.querySelectorAll(x[0]), function (el) { el.textContent = x[1]; }); });
+    Array.prototype.forEach.call(document.querySelectorAll(".change"), function (el) { el.textContent = "Skift"; });
+    document.title = "Couch TV · Immich";
+  }
+
   function call(method, path, body) {
     var url = "/immich/api/" + path + (method === "GET" ? "?k=" + encodeURIComponent(K) : "");
     var opt = { method: method, headers: { "content-type": "application/json" }, cache: "no-store" };
     if (method !== "GET") opt.body = JSON.stringify(Object.assign({ k: K }, body || {}));
     return fetch(url, opt).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok || j.ok === false) throw new Error(j.error || ("The TV answered " + r.status));
+        if (!r.ok || j.ok === false) throw new Error(j.error || L("The TV answered {status}", { status: r.status }));
         return j;
       });
     });
@@ -116,13 +170,13 @@
   function show(which) { ["instance", "login", "keyform", "albums", "done"].forEach(function (id) { $(id).hidden = id !== which; }); }
 
   function load() {
-    say("msg", "Asking the TV...");
+    say("msg", L("Asking the TV..."));
     call("GET", "state").then(function (j) {
       say("msg", "");
       STATE = j.immich;
       if (!STATE.instance_set) askServer();
       else if (STATE.signed_in) albums();
-      else signIn(STATE.relink ? "The TV had to forget its Immich key. Please sign in again." : "");
+      else signIn(STATE.relink ? L("The TV had to forget its Immich key. Please sign in again.") : "");
     }, function (e) { say("msg", e.message, true); });
   }
 
@@ -133,7 +187,7 @@
     $("url").focus();
   }
   function serverLines() {
-    Array.prototype.forEach.call(document.querySelectorAll(".srv"), function (el) { el.textContent = "Immich: " + ((STATE && STATE.server) || ""); });
+    Array.prototype.forEach.call(document.querySelectorAll(".srv"), function (el) { el.textContent = L("Immich: ") + ((STATE && STATE.server) || ""); });
     Array.prototype.forEach.call(document.querySelectorAll(".warn"), function (el) { el.hidden = !(STATE && STATE.insecure); });
   }
   function signIn(note) {
@@ -144,7 +198,7 @@
     ev.preventDefault();
     var url = $("url").value.trim();
     if (url && !/^[a-z]+:\/\//i.test(url)) url = "https://" + url;
-    $("url-go").disabled = true; say("url-msg", "Looking for Immich there...");
+    $("url-go").disabled = true; say("url-msg", L("Looking for Immich there..."));
     call("POST", "instance", { url: url }).then(function (j) {
       $("url-go").disabled = false; say("url-msg", "");
       STATE = j.immich;
@@ -154,7 +208,7 @@
 
   $("login").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    $("go").disabled = true; say("login-msg", "Signing in...");
+    $("go").disabled = true; say("login-msg", L("Signing in..."));
     call("POST", "login", { email: $("email").value, password: $("pw").value }).then(function (j) {
       $("pw").value = ""; $("go").disabled = false; say("login-msg", "");
       STATE = j.immich; albums();
@@ -165,7 +219,7 @@
   $("use-pw").addEventListener("click", function () { signIn(""); });
   $("keyform").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    $("key-go").disabled = true; say("key-msg", "Checking the key...");
+    $("key-go").disabled = true; say("key-msg", L("Checking the key..."));
     call("POST", "key", { key: $("key").value }).then(function (j) {
       $("key").value = ""; $("key-go").disabled = false; say("key-msg", "");
       STATE = j.immich; albums();
@@ -174,16 +228,16 @@
 
   function albums() {
     show("albums");
-    $("who").textContent = "Signed in as " + (STATE.user || "you") + ". Which album should the TV show?";
-    $("list").innerHTML = ""; say("album-msg", "Getting your albums...");
+    $("who").textContent = L("Signed in as {user}. Which album should the TV show?", { user: STATE.user || L("you") });
+    $("list").innerHTML = ""; say("album-msg", L("Getting your albums..."));
     call("GET", "albums").then(function (j) {
       var list = j.albums || [];
-      say("album-msg", list.length ? "" : "No albums yet. Make one in Immich, then open this page again.");
+      say("album-msg", list.length ? "" : L("No albums yet. Make one in Immich, then open this page again."));
       list.forEach(function (a) {
         var li = document.createElement("li"), b = document.createElement("button"), small = document.createElement("small");
         b.type = "button";
         b.textContent = a.name;
-        small.textContent = a.count + (a.count === 1 ? " photo" : " photos") + (a.shared ? " · shared" : "");
+        small.textContent = a.count + L(a.count === 1 ? " photo" : " photos") + (a.shared ? L(" · shared") : "");
         b.appendChild(small);
         if (STATE.album && STATE.album.id === a.id) b.className = "on";
         b.addEventListener("click", function () { pick(a, b); });
@@ -197,12 +251,12 @@
 
   function pick(a, b) {
     Array.prototype.forEach.call(document.querySelectorAll("#list button"), function (x) { x.disabled = true; });
-    say("album-msg", "Reading " + a.name + "...");
+    say("album-msg", L("Reading {name}...", { name: a.name }));
     call("POST", "album", { id: a.id }).then(function (j) {
       STATE = j.immich;
       $("done-text").textContent = j.immich.count
-        ? a.name + ": " + j.immich.count + " photos. They show behind the clock on the TV in a moment."
-        : a.name + " has no photos the TV can show (videos are left out).";
+        ? L("{name}: {n} photos. They show behind the clock on the TV in a moment.", { name: a.name, n: j.immich.count })
+        : L("{name} has no photos the TV can show (videos are left out).", { name: a.name });
       show("done");
     }, function (e) {
       Array.prototype.forEach.call(document.querySelectorAll("#list button"), function (x) { x.disabled = false; });
@@ -212,11 +266,11 @@
 
   $("again").addEventListener("click", albums);
   $("out").addEventListener("click", function () {
-    call("POST", "off", {}).then(function (j) { STATE = j.immich; signIn(""); say("msg", "Signed out. The TV shows its built-in scenes again."); },
+    call("POST", "off", {}).then(function (j) { STATE = j.immich; signIn(""); say("msg", L("Signed out. The TV shows its built-in scenes again.")); },
       function (e) { say("msg", e.message, true); });
   });
 
-  if (!K) { say("msg", "Open this page from the QR code on the TV.", true); return; }
+  if (!K) { say("msg", L("Open this page from the QR code on the TV."), true); return; }
   load();
 })();
 </script>

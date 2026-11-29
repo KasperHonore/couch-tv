@@ -1014,7 +1014,7 @@
     var savedIdle = ST.idle_photo_seconds;
     var configuredIdle = HOME.idle_photo_seconds;
     IDLE_PHOTO_SECONDS = IDLE_PHOTO_STEPS.indexOf(savedIdle) >= 0 ? savedIdle :
-      (IDLE_PHOTO_STEPS.indexOf(configuredIdle) >= 0 ? configuredIdle : 0);
+      (IDLE_PHOTO_STEPS.indexOf(configuredIdle) >= 0 ? configuredIdle : ON_TV ? 60 : 0);   // the on-TV app: rows hide after a minute unless set
     SMART_IDLE = normSmartIdle(ST.smart_idle || HOME.smart_idle);
     // the language: Home settings, then config.json, then the TV's own language if the home speaks it
     if (window.I18N) window.I18N.set(ST.lang || HOME.language || window.I18N.device());
@@ -1894,10 +1894,35 @@
   // The place and the day the photo was taken, as Immich has them (never the coordinates): "Copenhagen,
   // Denmark · 14 July 2023". A part Immich does not know is left out, with no separator left hanging.
   function photoMetaOf(s) { return s && s.immich && s.imId ? IM_META[s.imId] || null : null; }
+  // Immich names countries in English ("Denmark"): in the TV's language when the browser knows it ("Danmark").
+  // The English-name-to-code table is made once, from the browser's own list; nothing is fetched.
+  var COUNTRY_CODES = null, COUNTRY_WORDS = {};
+  function countryName(name) {
+    name = String(name || "").trim();
+    var lang = window.I18N && I18N.lang ? I18N.lang() : "en";
+    if (!name || lang === "en" || typeof Intl === "undefined" || !Intl.DisplayNames) return name;
+    var key = lang + "|" + name;
+    if (COUNTRY_WORDS[key] != null) return COUNTRY_WORDS[key];
+    var out = name;
+    try {
+      if (!COUNTRY_CODES) {
+        COUNTRY_CODES = {};
+        var en = new Intl.DisplayNames(["en"], { type: "region" }), A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        for (var i = 0; i < 26; i++) for (var j = 0; j < 26; j++) {
+          var c = A[i] + A[j], n = en.of(c);
+          if (n && n !== c) COUNTRY_CODES[n.toLowerCase()] = c;
+        }
+        COUNTRY_CODES["usa"] = "US"; COUNTRY_CODES["united states of america"] = "US"; COUNTRY_CODES["uk"] = "GB";
+      }
+      var code = COUNTRY_CODES[name.toLowerCase()];
+      if (code) out = new Intl.DisplayNames([I18N.locale ? I18N.locale() : lang], { type: "region" }).of(code) || name;
+    } catch (e) { out = name; }
+    return (COUNTRY_WORDS[key] = out);
+  }
   function photoPlace(m) {
     if (!m) return "";
     var parts = [];
-    var first = String(m.city || m.state || "").trim(), country = String(m.country || "").trim();
+    var first = String(m.city || m.state || "").trim(), country = countryName(m.country);
     if (first) parts.push(first);
     if (country && country !== first) parts.push(country);
     return parts.join(", ");
@@ -1921,7 +1946,7 @@
     if (full.join(PAIR_SEP).length <= PAIR_LINE_MAX) return full.join(PAIR_SEP);
     return ms.map(function (m) {
       if (!m) return "";
-      var place = String(m.city || m.state || m.country || "").trim(), d = m.date ? new Date(m.date) : null;
+      var place = String(m.city || m.state || countryName(m.country) || "").trim(), d = m.date ? new Date(m.date) : null;
       var year = d && !isNaN(d.getTime()) ? String(d.getFullYear()) : "";
       return [place, year].filter(function (x) { return !!x; }).join(" · ");
     }).filter(function (x) { return !!x; }).join(PAIR_SEP);
@@ -3944,8 +3969,8 @@
     el.classList.toggle("on", on);
     if (LOOP) $("shelf-section").classList.toggle("empty", !rowHasCards() && !CARDS.length);
     else if (NIGHT) {
-      var anyone = rowHasCards();
-      $("shelf-section").classList.toggle("empty", !anyone && !on);
+      var anyone = rowHasCards() && rdShelfHas();
+      $("shelf-section").classList.toggle("empty", !anyone && !on && !CARDS.length);
       $("shelf-section").classList.toggle("kw-empty", !anyone);
       $("np-slot").classList.toggle("on", on);
       if (KW_ON && !data.shows.length && !CARDS.length && !plexRelink()) {   // renderShelf's empty line, never over custom cards or the Plex line
@@ -5415,7 +5440,7 @@
       if (zone === "settings") renderSettings(); else shelfAgain();
     }, function (e) {   // an app with no Plex: nothing changes on the home; Home settings says why
       PLEX.busy = false; PLEX.at = Date.now();
-      if (!PLEX.profiles) { PLEX.err = (e && e.message) || t("plex_no_answer"); if (zone === "settings") renderSettings(); }
+      if (!PLEX.profiles) { PLEX.err = plexErr(e, "plex_no_answer"); if (zone === "settings") renderSettings(); }
     });
   }
 
@@ -5757,6 +5782,8 @@
   // The row has something to show: the cards on screen now (one app's, or someone's videos under the
   // YouTube tile, which showsBy never holds) or someone's shows. renderShelf and renderNp hide the row on
   // this, so a person whose only history is YouTube videos still sees their "Recently on YouTube".
+  // the new layout: the row goes whole while the person on the couch has nothing to continue (no "Nothing yet" line)
+  function rdShelfHas() { return !redesignOn() || plexRelink() || (KW_ON && data.shows.length > 0); }
   function rowHasCards() {
     if (plexRelink()) return true;   // the line saying the Plex sign-in ended holds the row
     return KW_ON && (data.shows.length > 0 || PEOPLE.some(function (p) { return (data.showsBy[p.id] || []).length > 0 || KW_HAS[p.id] === true; }));
@@ -5796,7 +5823,7 @@
     document.documentElement.classList.toggle("kw-poster", nightPosters());
     data.shows = KW_ON ? visibleShows() : [];   // the whole row, or one app's cards while the remote follows it
     if (typeof CouchDesign !== "undefined" && CouchDesign.dataChanged) CouchDesign.dataChanged("shows", [who, data.shows.map(function (x) { return x.title + (x.progress || ""); })]);
-    var relink = plexRelink(), anyone = rowHasCards();
+    var relink = plexRelink(), anyone = rowHasCards() && rdShelfHas();
     // nobody has anything on the go: no empty box, the photo has the space (unless Now playing
     // is up at night). The people switcher stays: with nothing yet (Netflix tells Android nothing on
     // some TVs, issue #23) it is the only way to say who is watching before anything is played.
@@ -7780,7 +7807,7 @@
   var PRIMARY = [["phone", "bolt"], ["picture", "look"], ["backgrounds", "backgrounds"], ["remote", "apps"], ["thistv", "screen"], ["more", "chevron"]];
   var SECS = [["language", "globe"], ["weather", "cloud"], ["designer", "designer"], ["about", "info"]];
   // the sections under More: Plex only on the on-TV app (a computer at home has its own Plex setup)
-  function secsMore() { return ON_TV ? SECS.slice(0, 3).concat([["plex", "play"]], SECS.slice(3)) : SECS; }
+  function secsMore() { return ON_TV ? SECS.slice(0, 3).concat([["people", "person"], ["plex", "play"]], SECS.slice(3)) : SECS; }
   var SET = { more: false, col: "secs", sec: 0, ri: 0, keyFocus: null, sub: null, lift: null, confirm: null, dirty: false, typing: null,
     msg: "", geo: { q: "", list: null, busy: false, err: false } };
   var REPO_URL = "github.com/Seagey/couch-tv";
@@ -8612,6 +8639,10 @@
     if (p && p.home && p.via && st === "relink" && froms.indexOf(p.via) >= 0)
       rows.push({ kind: "action", key: "plex-home-again", label: t("plex_home_again"), sub: t("plex_home_again_sub", { name: personName(p.via) }),
         act: function () { plexHomeOpen(id, p.via); } });
+    // Switch Plex user: who this person is in the Plex Home they are linked through (their own, or the person's
+    // who lent it); the admin's own user is in the list too, behind its PIN, so nobody takes it over by a slip
+    var swFrom = p && p.linked && (st === "ok" || st === "offline") ? (!p.home || p.via === id ? id : froms.indexOf(p.via) >= 0 ? p.via : "") : "";
+    if (swFrom) rows.push({ kind: "action", key: "plex-switch", label: t("plex_switch"), sub: t("plex_switch_sub"), act: function () { plexHomeOpen(id, swFrom); } });
     if (p && p.linked && st !== "none") {
       rows.push({ kind: "action", key: "plex-relink", label: t("plex_relink"), sub: t("plex_relink_sub"), act: function () { plexLink(id); } });
       rows.push({ kind: "action", key: "plex-unlink", label: t("plex_unlink"), sub: t("plex_unlink_sub"), danger: true, confirmText: t("plex_unlink_confirm"),
@@ -8643,7 +8674,7 @@
       plexPoll(mine, ask);
     }, function (e) {
       if (ask !== PLEX.ask || !plexShown("plex-link")) return;
-      PLEX.linkState = "error"; PLEX.err = (e && e.message) || t("plex_no_code"); renderSettings();
+      PLEX.linkState = "error"; PLEX.err = plexErr(e, "plex_no_code"); renderSettings();
     });
   }
   // while the code is on screen: linked, back to the person with the new state; expired, a new code on OK
@@ -8678,7 +8709,7 @@
       SET.msg = t("plex_unlinked_msg", { name: personName(id) });
       if (zone === "settings") renderSettings();
       plexShelf(id);
-    }, function (e) { PLEX.err = (e && e.message) || t("plex_no_answer"); if (zone === "settings") renderSettings(); });
+    }, function (e) { PLEX.err = plexErr(e, "plex_no_answer"); if (zone === "settings") renderSettings(); });
   }
   // the person on the couch linked or unlinked: their Keep watching again, from the app
   function plexShelf(id) {
@@ -8723,7 +8754,7 @@
   function plexHomeFroms(id) {
     return PEOPLE.filter(function (x) {
       var p = plexOf(x.id), st = plexStatus(x.id);
-      return x.id !== id && !x.guest && p && p.linked && !p.home && (st === "ok" || st === "offline");
+      return x.id !== id && !x.guest && p && p.linked && (!p.home || p.via === x.id) && (st === "ok" || st === "offline");
     }).map(function (x) { return x.id; });
   }
   function plexHomeStart(id, froms) {
@@ -8745,7 +8776,7 @@
   function plexHomeOpen(id, from) {
     var up = SET.sub;
     PLEX.home = { who: id, from: from, state: "loading", users: [], err: "", ask: ++PLEX.ask };
-    SET.sub = { id: "plex-home", back: up && up.id === "plex-home-from" ? "plex-from:" + from : plexStatus(id) === "relink" ? "plex-home-again" : "plex-home", up: up, crumb: t("sec_plex"),
+    SET.sub = { id: "plex-home", back: up && up.id === "plex-home-from" ? "plex-from:" + from : plexOf(id) && plexOf(id).linked && plexStatus(id) !== "relink" ? "plex-switch" : plexStatus(id) === "relink" ? "plex-home-again" : "plex-home", up: up, crumb: t("sec_plex"),
       title: function () { return t("plex_home_title", { name: personName(id) }); }, rows: plexHomeRows };
     SET.col = "rows"; SET.ri = 0; SET.keyFocus = null; SET.msg = "";
     renderSettings();
@@ -8755,7 +8786,7 @@
       H.users = j && j.users && j.users.length ? j.users : [];
       H.state = "list";
       // the focus on the first Home user that can be chosen
-      var first = H.users.filter(function (u) { return u && !u.admin && (!u.linked_to || u.linked_to === H.who); })[0];
+      var first = H.users.filter(function (u) { return u && (!u.linked_to || u.linked_to === H.who); })[0];
       if (first) { SET.col = "rows"; SET.keyFocus = "plex-hu:" + first.id; }
       renderSettings();
     }, function (e) {
@@ -8769,7 +8800,16 @@
     if (k === "no_home") return t("plex_home_no_home", { name: personName(from) });
     if (k === "wait") return t("plex_home_wait");
     if (k === "pin") return t("plex_home_pin_wrong");
-    return (e && e.reply && e.reply.message) || (e && e.message) || t("plex_no_answer");
+    return plexErr(e, "plex_no_answer");
+  }
+  // what the app said went wrong, in the TV's language (the app's own English words only as a last resort)
+  function plexErr(e, fallback) {
+    var r = e && e.reply, k = r && r.error;
+    var words = { down: "plex_err_down", plextv: "plex_err_plextv", no_server: "plex_err_no_server", taken: "plex_err_taken",
+      no_user: "plex_err_no_user", from_none: "plex_err_from_none", from_relink: "plex_st_relink" };
+    if (k && words[k]) return t(words[k]);
+    var said = (r && r.message) || (e && e.message) || "";
+    return said && window.I18N && I18N.lang() === "en" ? said : t(fallback);
   }
   function plexHomeRows() {
     var H = PLEX.home, rows = [];
@@ -8783,7 +8823,7 @@
       if (H.err) rows.push(info("plex-home-msg", H.err));
       var shown = 0;
       H.users.forEach(function (u) {
-        if (!u || u.admin) return;   // the Plex Home's admin links with their own sign-in
+        if (!u) return;
         shown++;
         var key = "plex-hu:" + u.id;
         if (u.linked_to && u.linked_to !== H.who) {

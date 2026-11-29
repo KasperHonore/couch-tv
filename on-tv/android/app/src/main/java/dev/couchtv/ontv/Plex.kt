@@ -242,11 +242,11 @@ object Plex {
             val r = try {
                 http.send("POST", "$PLEX_TV/api/v2/pins", headers() + ("Content-Type" to "application/x-www-form-urlencoded"),
                     "strong=false".toByteArray(), MAX_JSON)
-            } catch (e: IOException) { throw PlexError("Could not reach plex.tv from the TV.", 504) }
-            if (r.code !in 200..299) throw PlexError("plex.tv answered ${r.code}.", 502)
-            val j = json(r) as? JSONObject ?: throw PlexError("plex.tv's answer could not be read.", 502)
-            val id = intOf(j, "id") ?: throw PlexError("plex.tv gave no PIN.", 502)
-            val code = strOf(j, "code") ?: throw PlexError("plex.tv gave no PIN.", 502)
+            } catch (e: IOException) { throw PlexError("Could not reach plex.tv from the TV.", 504, "down") }
+            if (r.code !in 200..299) throw PlexError("plex.tv answered ${r.code}.", 502, "plextv")
+            val j = json(r) as? JSONObject ?: throw PlexError("plex.tv's answer could not be read.", 502, "plextv")
+            val id = intOf(j, "id") ?: throw PlexError("plex.tv gave no PIN.", 502, "plextv")
+            val code = strOf(j, "code") ?: throw PlexError("plex.tv gave no PIN.", 502, "plextv")
             val secs = (intOf(j, "expiresIn") ?: 900L).coerceIn(60L, 3600L)
             Pending(who, id, code, now + secs * 1000).also { np ->
                 pending[who] = np
@@ -332,9 +332,9 @@ object Plex {
     /** The account token from the PIN: the account's name, its server and that server's token; then saved. */
     private fun finish(who: String, account: String) {
         val user = try { http.send("GET", "$PLEX_TV/api/v2/user", headers(account), null, MAX_JSON) }
-            catch (e: IOException) { throw PlexError("Could not reach plex.tv from the TV.", 504) }
-        if (user.code !in 200..299) throw PlexError("plex.tv did not accept the link (${user.code}).", 502)
-        val u = json(user) as? JSONObject ?: throw PlexError("plex.tv's answer could not be read.", 502)
+            catch (e: IOException) { throw PlexError("Could not reach plex.tv from the TV.", 504, "down") }
+        if (user.code !in 200..299) throw PlexError("plex.tv did not accept the link (${user.code}).", 502, "plextv")
+        val u = json(user) as? JSONObject ?: throw PlexError("plex.tv's answer could not be read.", 502, "plextv")
         val title = (strOf(u, "friendlyName") ?: strOf(u, "title") ?: strOf(u, "username") ?: "Plex").take(80)
         val server = serverFor(account, null)
         // the account's own Plex user id, so the Plex Home list can say this person is that user already
@@ -344,23 +344,24 @@ object Plex {
     /** The server for an account token (api/v2/resources): [preferId] when the account has it, else [pickServer]. */
     private fun serverFor(token: String, preferId: String?): Server {
         val res = try { http.send("GET", "$PLEX_TV/api/v2/resources?includeHttps=1&includeRelay=1", headers(token), null, MAX_JSON) }
-            catch (e: IOException) { throw PlexError("Could not reach plex.tv from the TV.", 504) }
-        if (res.code !in 200..299) throw PlexError("plex.tv answered ${res.code}.", 502)
+            catch (e: IOException) { throw PlexError("Could not reach plex.tv from the TV.", 504, "down") }
+        if (res.code !in 200..299) throw PlexError("plex.tv answered ${res.code}.", 502, "plextv")
         val all = json(res) as? JSONArray ?: JSONArray()
         val server = preferId?.let { id ->
             (0 until all.length()).mapNotNull { all.optJSONObject(it) }.firstOrNull { it.optString("clientIdentifier") == id }
                 ?.let { pickServer(JSONArray().put(it)) }
-        } ?: pickServer(all) ?: throw PlexError("No Plex Media Server is shared with this Plex account.", 404)
-        if (server.connections.isEmpty()) throw PlexError("Plex gave no address for ${server.name}.", 502)
+        } ?: pickServer(all) ?: throw PlexError("No Plex Media Server is shared with this Plex account.", 404, "no_server")
+        if (server.connections.isEmpty()) throw PlexError("Plex gave no address for ${server.name}.", 502, "no_server")
         return server
     }
 
     /** Seals [account] and the server's token for [who] and writes links.plex (names and ids only). */
-    private fun saveLink(who: String, account: String, server: Server, title: String, extra: (JSONObject) -> Unit) {
+    private fun saveLink(who: String, account: String, server: Server, title: String, owner: String? = null, extra: (JSONObject) -> Unit) {
         val ref = credentialRef(who)
         forgetCache(who)
         try {
-            env.secrets().put(ref, JSONObject().put("server", server.token ?: account).put("account", account).toString())
+            env.secrets().put(ref, JSONObject().put("server", server.token ?: account).put("account", account)
+                .also { o -> owner?.let { o.put("owner", it) } }.toString())
         } catch (e: Secrets.Unavailable) { throw PlexError(e.message ?: "This TV could not keep the key safely.", 500) }
         val link = JSONObject()
             .put("server_id", server.id).put("server_name", server.name)
@@ -441,16 +442,18 @@ object Plex {
         val l = env.link(from) ?: throw PlexError("That person has not linked Plex.", 404, "from_none")
         if (l.optString("status") == "relink") throw fromEnded()
         val raw = env.secrets().get(l.optString("credential_ref").ifEmpty { credentialRef(from) }) ?: throw fromEnded()
-        val account = runCatching { JSONObject(raw).optString("account") }.getOrNull()?.takeIf { it.isNotEmpty() } ?: throw fromEnded()
+        // a person switched to a Plex Home user still reaches their Plex Home with their own sign-in ("owner")
+        val account = runCatching { JSONObject(raw).let { o -> o.optString("owner").ifEmpty { o.optString("account") } } }.getOrNull()
+            ?.takeIf { it.isNotEmpty() } ?: throw fromEnded()
         return l to account
     }
 
     private fun homeList(account: String): List<HomeUser> {
         val r = try { http.send("GET", "$PLEX_TV/api/home/users", headers(account), null, MAX_JSON) }
-            catch (e: IOException) { throw PlexError("Could not reach plex.tv from the TV.", 504) }
+            catch (e: IOException) { throw PlexError("Could not reach plex.tv from the TV.", 504, "down") }
         if (r.code == 401) throw fromEnded()
         if (r.code == 403 || r.code == 404) throw PlexError("That Plex account is not in a Plex Home.", 404, "no_home")
-        if (r.code !in 200..299) throw PlexError("plex.tv answered ${r.code}.", 502)
+        if (r.code !in 200..299) throw PlexError("plex.tv answered ${r.code}.", 502, "plextv")
         return parseHomeUsers(r.text())
     }
 
@@ -460,7 +463,7 @@ object Plex {
         for (i in 0 until ps.length()) {
             val pid = ps.optJSONObject(i)?.optString("id")?.takeIf { it.isNotEmpty() } ?: continue
             val l = env.link(pid) ?: continue
-            if (l.optLong("home_user_id", -1L) == id || l.optLong("plex_user_id", -1L) == id) return pid
+            if (l.optLong("home_user_id", -1L) == id || l.optLong("plex_user_id", -1L) == id || l.optLong("owner_user_id", -1L) == id) return pid
         }
         return null
     }
@@ -491,7 +494,6 @@ object Plex {
         try {
             env.person(who) ?: throw PlexError("no such person", 404)
             env.person(from) ?: throw PlexError("no such person", 404)
-            if (who == from) throw PlexError("Choose another person's Plex Home.", 400, "same")
             val now = env.now()
             val tries = homeTries.getOrPut(who) { ArrayList() }
             synchronized(tries) {
@@ -503,23 +505,35 @@ object Plex {
             }
             val (fromLink, account) = accountOf(from)
             val user = homeList(account).firstOrNull { it.id == userId } ?: throw PlexError("That Plex Home user is not there any more.", 404, "no_user")
-            if (user.admin) throw PlexError("The Plex Home's admin links with their own sign-in.", 400, "admin")
+            // one Plex user per person on this TV: someone else's Plex (the admin's own, too) is never taken over
+            linkedTo(user.id)?.takeIf { it != who }?.let { throw PlexError("Already linked for another person.", 409, "taken") }
             val hasPin = pin != null && pin.isNotEmpty()
             if (user.protected && !hasPin) throw PlexError("This Plex Home user has a PIN.", 400, "pin_required")
             synchronized(tries) { tries.add(now) }
             if (hasPin && !PIN.matches(String(pin!!))) throw PlexError("Wrong PIN, try again.", 403, "pin")
             val url = "$PLEX_TV/api/home/users/${user.id}/switch" + (if (hasPin) "?pin=" + String(pin!!) else "")
             val r = try { http.send("POST", url, headers(account) + ("Content-Type" to "application/x-www-form-urlencoded"), ByteArray(0), MAX_JSON) }
-                catch (e: IOException) { throw PlexError("Could not reach plex.tv from the TV.", 504) }
+                catch (e: IOException) { throw PlexError("Could not reach plex.tv from the TV.", 504, "down") }
             if (r.code == 401 || r.code == 403) {
                 if (user.protected || hasPin) throw PlexError("Wrong PIN, try again.", 403, "pin")
                 throw fromEnded()
             }
-            if (r.code !in 200..299) throw PlexError("plex.tv answered ${r.code}.", 502)
-            val token = switchToken(r.text()) ?: throw PlexError("plex.tv's answer could not be read.", 502)
+            if (r.code !in 200..299) throw PlexError("plex.tv answered ${r.code}.", 502, "plextv")
+            val token = switchToken(r.text()) ?: throw PlexError("plex.tv's answer could not be read.", 502, "plextv")
             val server = serverFor(token, fromLink.optString("server_id").takeIf { MACHINE.matches(it) })
             pending.remove(who)
-            saveLink(who, token, server, user.title) { l -> l.put("home_user_id", user.id).put("via", from) }
+            val ownId = if (fromLink.has("owner_user_id")) fromLink.optLong("owner_user_id", -1L) else fromLink.optLong("plex_user_id", -1L)
+            if (who == from && user.id == ownId) {
+                // back to the person's own Plex user: like a link with a code (their PIN, if they have one, was asked)
+                saveLink(who, token, server, user.title) { l -> l.put("plex_user_id", user.id) }
+            } else if (who == from) {
+                // the person switches themself: their own sign-in stays sealed beside the Home user's, to list the Plex Home again
+                val ownTitle = fromLink.optString("owner_title").ifEmpty { fromLink.optString("user_title") }
+                saveLink(who, token, server, user.title, account) { l ->
+                    l.put("home_user_id", user.id).put("via", who).put("owner_title", ownTitle)
+                    if (ownId >= 0) l.put("owner_user_id", ownId)
+                }
+            } else saveLink(who, token, server, user.title) { l -> l.put("home_user_id", user.id).put("via", from) }
             homeTries.remove(who)
             return JSONObject().put("ok", true).put("who", who).put("user", user.title).put("server", server.name)
         } finally {

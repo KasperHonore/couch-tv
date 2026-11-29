@@ -728,6 +728,9 @@
             if (!hu) return plexNo("no_user");
             if (hu.protected && !(body && body.pin)) return plexNo("pin_required");
             if (hu.protected && body.pin !== "4071") return plexNo("pin");
+            var taken = (hu.linked_to && hu.linked_to !== pw) || Object.keys(PLEX).some(function (k) { return k !== pw && PLEX[k].home_user_id === hu.id; });
+            if (taken) return plexNo("taken");
+            if (hu.admin && body.from === pw) { PLEX[pw] = { linked: true, user: hu.title, server: "Home server", status: "ok" }; return resolve({ ok: true, who: pw, user: hu.title, server: "Home server", profiles: JSON.parse(JSON.stringify(PLEX)) }); }
             PLEX[pw] = { linked: true, user: hu.title, server: "Home server", status: "ok", home: true, via: body.from, home_user_id: hu.id };
             return resolve({ ok: true, who: pw, user: hu.title, server: "Home server", profiles: JSON.parse(JSON.stringify(PLEX)) });
           }

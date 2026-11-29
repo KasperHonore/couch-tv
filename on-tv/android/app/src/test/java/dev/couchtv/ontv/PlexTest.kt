@@ -497,18 +497,47 @@ class PlexTest {
         // per person: someone else may still try
         env.people.put(JSONObject().put("id", "cleo").put("name", "Cleo"))
         assertEquals("Kid", Plex.useHomeUser("cleo", "anna", 33L, "4071".toCharArray()).getString("user"))
-        // ten minutes on, Ben may try again
+        // ten minutes on, Ben may try again (once Cleo has let go of Kid: one Plex user per person)
         env.now += Plex.HOME_WINDOW_MS
+        Plex.unlink("cleo")
         assertEquals("Kid", Plex.useHomeUser("ben", "anna", 33L, "4071".toCharArray()).getString("user"))
     }
 
-    @Test fun theAdminAMissingUserAndTheSamePersonAreRefused() {
+    @Test fun someoneElsesPlexUserAndAMissingUserAreRefused() {
         annaLinked()
-        fails("admin") { Plex.useHomeUser("ben", "anna", 11L, "4071".toCharArray()) }
+        env.setLink("anna", env.link("anna")!!.put("plex_user_id", 11L))
+        fails("taken") { Plex.useHomeUser("ben", "anna", 11L, "4071".toCharArray()) }   // Anna's own Plex user is Anna's
         fails("no_user") { Plex.useHomeUser("ben", "anna", 99L, null) }
-        fails("same") { Plex.useHomeUser("anna", "anna", 22L, null) }
         try { Plex.useHomeUser("nobody", "anna", 22L, null); throw AssertionError() } catch (e: Plex.PlexError) { assertEquals(404, e.status) }
         assertTrue(http.seen.none { it.url.contains("/switch") })
+    }
+
+    @Test fun aPersonSwitchesThemselfToAHomeUserAndBack() {
+        annaLinked()
+        env.setLink("anna", env.link("anna")!!.put("plex_user_id", 11L))
+        assertEquals("Kid", Plex.useHomeUser("anna", "anna", 33L, "4071".toCharArray()).getString("user"))
+        val l = env.link("anna")!!
+        assertEquals(33L, l.getLong("home_user_id")); assertEquals("anna", l.getString("via"))
+        assertEquals("ANNA", l.getString("owner_title")); assertEquals(11L, l.getLong("owner_user_id"))
+        val sealed = JSONObject(env.secrets.get(Plex.credentialRef("anna"))!!)
+        assertEquals("USER-33-TOKEN", sealed.getString("account")); assertEquals("acct-anna", sealed.getString("owner"))
+        // the Plex Home is still listed with the own sign-in
+        Plex.homeUsers("anna")
+        assertEquals("acct-anna", http.seen.last { it.url.endsWith("/api/home/users") }.headers["X-Plex-Token"])
+        assertEquals("Teen", Plex.useHomeUser("anna", "anna", 22L, null).getString("user"))
+        assertEquals("ANNA", env.link("anna")!!.getString("owner_title"))
+        assertEquals("acct-anna", JSONObject(env.secrets.get(Plex.credentialRef("anna"))!!).getString("owner"))
+        // nobody else may take Anna's own Plex user meanwhile
+        env.people.put(JSONObject().put("id", "ben").put("name", "Ben"))
+        fails("taken") { Plex.useHomeUser("ben", "anna", 11L, "4071".toCharArray()) }
+        // back to her own Plex user: chosen in the same list, with its PIN (sent to plex.tv as a switch)
+        val n = http.seen.count { it.url.contains("/switch") }
+        assertEquals("Anna P", Plex.useHomeUser("anna", "anna", 11L, "1234".toCharArray()).getString("user"))
+        assertEquals(n + 1, http.seen.count { it.url.contains("/switch") })
+        val back = env.link("anna")!!
+        assertFalse(back.has("home_user_id")); assertEquals(11L, back.getLong("plex_user_id"))
+        val own = JSONObject(env.secrets.get(Plex.credentialRef("anna"))!!)
+        assertEquals("USER-11-TOKEN", own.getString("account")); assertFalse(own.has("owner"))
     }
 
     @Test fun aRefusedAccountTokenSaysTheLinkedPersonMustLinkAgain() {

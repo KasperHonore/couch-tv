@@ -1,7 +1,7 @@
 // The Immich photo's place and date line and its portrait check (tv-home/web/app.js; docs/SPEC-GAP-ANALYSIS.md
 // 1.2), run from the page's own code without a browser: missing parts are left out with no separator left
 // hanging, the time zone Immich gives is used when the browser knows it, coordinates never show, and a photo
-// turned by its EXIF orientation counts as a portrait.
+// taller than wide as shown (the app turned its size already) counts as a portrait.
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -49,12 +49,13 @@ context.IM_META = { abc: { country: 'Italy' } };
 assert.strictEqual(context.photoMetaOf({ immich: true, imId: 'abc' }).country, 'Italy');
 assert.strictEqual(context.photoMetaOf({ id: 'night' }), null);
 
-// portrait: from the camera's size, turned by EXIF orientations 5 to 8
+// portrait: from the size as shown. The app (Immich.metaOf) already turned w and h by the EXIF orientation,
+// so the page never turns them again (turning twice made every upright phone photo look wide: no pairs)
 assert.strictEqual(portraitMeta({ w: 3024, h: 4032, orientation: '1' }), true);
-assert.strictEqual(portraitMeta({ w: 4032, h: 3024, orientation: '6' }), true, 'orientation 6 turns a landscape-sized photo upright');
-assert.strictEqual(portraitMeta({ w: 4032, h: 3024, orientation: 8 }), true);
+assert.strictEqual(portraitMeta({ w: 3024, h: 4032, orientation: '6' }), true, 'orientation 6: the size is already as shown, upright');
+assert.strictEqual(portraitMeta({ w: 3024, h: 4032, orientation: 8 }), true);
 assert.strictEqual(portraitMeta({ w: 4032, h: 3024 }), false);
-assert.strictEqual(portraitMeta({ w: 3024, h: 4032, orientation: '6' }), false);
+assert.strictEqual(portraitMeta({ w: 4032, h: 3024, orientation: '6' }), false, 'never turned a second time');
 assert.strictEqual(portraitMeta({ h: 4032 }), false, 'no width: not known, not a portrait');
 assert.strictEqual(portraitMeta(null), false);
 

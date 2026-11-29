@@ -466,7 +466,7 @@ class Server(private val ctx: Context, port: Int) : NanoWSD(port) {
             "GET /api/plex", "GET /api/plex/status" -> json(200, ok().put("profiles", Plex.profiles()))
             "POST /api/plex/link" -> try {
                 json(200, Plex.startLink(body(s).optString("who").ifEmpty { throw ApiError(400, "who is required") }))
-            } catch (e: Plex.PlexError) { json(e.status, err(e.message ?: "error")) }
+            } catch (e: Plex.PlexError) { json(e.status, err(e.key ?: (e.message ?: "error")).put("message", e.message ?: "")) }
             "GET /api/plex/link" -> json(200, Plex.linkState(q("who")?.ifEmpty { null } ?: throw ApiError(400, "who is required")))
             "POST /api/plex/unlink" -> {
                 val who = body(s).optString("who").ifEmpty { throw ApiError(400, "who is required") }

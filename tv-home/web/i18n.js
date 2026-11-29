@@ -1393,7 +1393,15 @@ np_rewind: "Rewind {s}s",
     plex_home_no_home: "{name}'s Plex account is not in a Plex Home.",
     plex_home_linked_msg: "Plex is linked for {name}, as {user}.",
     plex_home_again: "Choose the Plex Home user again",
-    plex_home_again_sub: "Through {name}'s Plex Home"
+    plex_home_again_sub: "Through {name}'s Plex Home",
+    plex_switch: "Switch Plex user",
+    plex_err_down: "The TV could not reach plex.tv. Check the internet connection and try again.",
+    plex_err_plextv: "plex.tv did not answer as expected. Try again in a moment.",
+    plex_err_no_server: "No Plex Media Server is shared with this Plex account.",
+    plex_err_taken: "That Plex user is already linked for another person on this TV.",
+    plex_err_no_user: "That Plex Home user is not there any more.",
+    plex_err_from_none: "That person has not linked Plex.",
+    plex_switch_sub: "Choose who this person is in the Plex Home. A user with a PIN asks for it",
   };
 
   S["zh-CN"] = {
@@ -2751,7 +2759,15 @@ np_rewind: "Rewind {s}s",
     plex_home_no_home: "{name} 的 Plex 账户不在 Plex Home 中。",
     plex_home_linked_msg: "已为 {name} 关联 Plex，身份是 {user}。",
     plex_home_again: "重新选择 Plex Home 用户",
-    plex_home_again_sub: "通过 {name} 的 Plex Home"
+    plex_home_again_sub: "通过 {name} 的 Plex Home",
+    plex_switch: "切换 Plex 用户",
+    plex_err_down: "电视无法连接 plex.tv。请检查网络连接后再试。",
+    plex_err_plextv: "plex.tv 的回应不正常。请稍后再试。",
+    plex_err_no_server: "没有 Plex Media Server 与这个 Plex 账户共享。",
+    plex_err_taken: "这个 Plex 用户已关联到这台电视上的另一个人。",
+    plex_err_no_user: "这个 Plex Home 用户已经不在了。",
+    plex_err_from_none: "这个人还没有关联 Plex。",
+    plex_switch_sub: "选择此人在 Plex Home 中是谁。有 PIN 的用户会要求输入",
   };
 
   S.cs = {
@@ -10898,7 +10914,15 @@ np_note_offline: "Nécessite l'ordinateur à la maison ou l'appli sur la TV : sa
     plex_home_no_home: "Konto Plex osoby {name} nie należy do Plex Home.",
     plex_home_linked_msg: "Plex połączony dla: {name}, jako {user}.",
     plex_home_again: "Wybierz użytkownika Plex Home ponownie",
-    plex_home_again_sub: "Przez Plex Home osoby: {name}"
+    plex_home_again_sub: "Przez Plex Home osoby: {name}",
+    plex_switch: "Zmień użytkownika Plex",
+    plex_err_down: "Telewizor nie może połączyć się z plex.tv. Sprawdź połączenie z internetem i spróbuj ponownie.",
+    plex_err_plextv: "plex.tv nie odpowiedział zgodnie z oczekiwaniami. Spróbuj za chwilę.",
+    plex_err_no_server: "Z tym kontem Plex nie jest udostępniony żaden Plex Media Server.",
+    plex_err_taken: "Ten użytkownik Plex jest już połączony z inną osobą na tym telewizorze.",
+    plex_err_no_user: "Tego użytkownika Plex Home już nie ma.",
+    plex_err_from_none: "Ta osoba nie połączyła Plex.",
+    plex_switch_sub: "Wybierz, kim jest ta osoba w Plex Home. Użytkownik z PIN-em o niego poprosi",
   };
 
   for (var fk in S.en) if (!(fk in S.fr)) S.fr[fk] = S.en[fk];
@@ -13449,7 +13473,15 @@ np_note_offline: "Nécessite l'ordinateur à la maison ou l'appli sur la TV : sa
     plex_home_no_home: "حساب Plex الخاص بـ {name} ليس في Plex Home.",
     plex_home_linked_msg: "تم ربط Plex لـ {name} باسم {user}.",
     plex_home_again: "اختيار مستخدم Plex Home مرة أخرى",
-    plex_home_again_sub: "عبر Plex Home الخاص بـ {name}"
+    plex_home_again_sub: "عبر Plex Home الخاص بـ {name}",
+    plex_switch: "تبديل مستخدم Plex",
+    plex_err_down: "تعذّر على التلفاز الوصول إلى plex.tv. تحقق من الاتصال بالإنترنت ثم حاول مرة أخرى.",
+    plex_err_plextv: "لم يُجب plex.tv كما هو متوقع. حاول بعد قليل.",
+    plex_err_no_server: "لا يوجد Plex Media Server مشترك مع حساب Plex هذا.",
+    plex_err_taken: "مستخدم Plex هذا مربوط بالفعل بشخص آخر على هذا التلفاز.",
+    plex_err_no_user: "مستخدم Plex Home هذا لم يعد موجودًا.",
+    plex_err_from_none: "هذا الشخص لم يربط Plex.",
+    plex_switch_sub: "اختر من يكون هذا الشخص في Plex Home. المستخدم الذي له رمز PIN يطلبه",
   };
 
   // Romanian. Bridge error and note keys are still shown in their supplied fallback language.
@@ -14419,7 +14451,15 @@ np_note_offline: "Nécessite l'ordinateur à la maison ou l'appli sur la TV : sa
     plex_home_no_home: "Contul Plex al lui {name} nu este într-un Plex Home.",
     plex_home_linked_msg: "Plex este legat pentru {name}, ca {user}.",
     plex_home_again: "Alege din nou utilizatorul Plex Home",
-    plex_home_again_sub: "Prin Plex Home-ul lui {name}"
+    plex_home_again_sub: "Prin Plex Home-ul lui {name}",
+    plex_switch: "Schimbă utilizatorul Plex",
+    plex_err_down: "Televizorul nu a putut ajunge la plex.tv. Verifică conexiunea la internet și încearcă din nou.",
+    plex_err_plextv: "plex.tv nu a răspuns cum trebuia. Încearcă din nou peste puțin timp.",
+    plex_err_no_server: "Niciun Plex Media Server nu este partajat cu acest cont Plex.",
+    plex_err_taken: "Acest utilizator Plex este deja legat de altă persoană pe acest televizor.",
+    plex_err_no_user: "Acest utilizator Plex Home nu mai există.",
+    plex_err_from_none: "Această persoană nu a legat Plex.",
+    plex_switch_sub: "Alege cine este această persoană în Plex Home. Un utilizator cu PIN îl cere",
   };
 
 
@@ -15773,7 +15813,15 @@ np_note_offline: "Nécessite l'ordinateur à la maison ou l'appli sur la TV : sa
     plex_home_no_home: "{name}의 Plex 계정은 Plex Home에 없어요.",
     plex_home_linked_msg: "{name}의 Plex가 {user}(으)로 연결됐어요.",
     plex_home_again: "Plex Home 사용자 다시 고르기",
-    plex_home_again_sub: "{name}의 Plex Home을 통해"
+    plex_home_again_sub: "{name}의 Plex Home을 통해",
+    plex_switch: "Plex 사용자 전환",
+    plex_err_down: "TV가 plex.tv에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
+    plex_err_plextv: "plex.tv가 예상대로 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
+    plex_err_no_server: "이 Plex 계정과 공유된 Plex Media Server가 없습니다.",
+    plex_err_taken: "이 Plex 사용자는 이미 이 TV의 다른 사람에게 연결되어 있습니다.",
+    plex_err_no_user: "이 Plex Home 사용자가 더 이상 없습니다.",
+    plex_err_from_none: "이 사람은 Plex를 연결하지 않았습니다.",
+    plex_switch_sub: "Plex Home에서 이 사람이 누구인지 고르세요. PIN이 있는 사용자는 PIN을 물어봅니다",
   };
 
   // Danish (Denmark): 24 hour clock, dates the Danish way ("fredag den 3. januar").
@@ -17111,7 +17159,15 @@ np_note_offline: "Nécessite l'ordinateur à la maison ou l'appli sur la TV : sa
     plex_home_no_home: "{name}s Plex-konto er ikke i et Plex Home.",
     plex_home_linked_msg: "Plex er forbundet for {name} som {user}.",
     plex_home_again: "Vælg Plex Home-brugeren igen",
-    plex_home_again_sub: "Via {name}s Plex Home"
+    plex_home_again_sub: "Via {name}s Plex Home",
+    plex_switch: "Skift Plex-bruger",
+    plex_err_down: "Tv'et kunne ikke nå plex.tv. Tjek internetforbindelsen, og prøv igen.",
+    plex_err_plextv: "plex.tv svarede ikke som forventet. Prøv igen om lidt.",
+    plex_err_no_server: "Ingen Plex Media Server er delt med denne Plex-konto.",
+    plex_err_taken: "Den Plex-bruger er allerede forbundet til en anden person på dette tv.",
+    plex_err_no_user: "Den Plex Home-bruger findes ikke længere.",
+    plex_err_from_none: "Den person har ikke forbundet Plex.",
+    plex_switch_sub: "Vælg, hvem denne person er i Plex Home. En bruger med PIN beder om den",
   };
 
   // ==== redesign: bottom ==== the new layout's words (app.js, redesignOn()). Its row is headed "Continue
