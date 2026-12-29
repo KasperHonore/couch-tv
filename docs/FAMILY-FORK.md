@@ -81,6 +81,10 @@ upstream version, start again at `.1`. The TV only installs a higher `versionCod
   The BenQ GP520 remote (`RB_BENQ`, positions from its manual's page 21) and the Chromecast Voice Remote G9N9N (`RB_CHROMECAST`) have their own line art (`RB_REMOTES`). On the Chromecast only YouTube and Netflix can change: Input is infrared to the TV, and Android takes the Assistant button (`KEY_SEARCH`) before the watch's key filter. On the BenQ every button can change except Voice search (`KEY_SEARCH` too). The watch filters keys only
   while a button is set or being learned. The YouTube button (#3) is caught only where `BUTTON_3` is launcherx's global
   key (#8), and no screen asks for the watch where Couch TV already holds Home with every Google home off (#7).
+- **Moonfin starts fresh** (`LaunchRules.kt`, `Tv.launchIntent`, `Tv.launchPackage`): opened from Couch TV, Moonfin always
+  starts from its first screen, so it asks who is watching (and for a Plex PIN); brought back from the background it
+  does not. Already on screen, it is left alone. Moonfin's own settings do the asking: Auto Login Disabled, Always
+  Authenticate on.
 - **Only home guard** (issue #1, `HomeGuard.kt`): `App.setHomeEnabled(off)` is refused while Couch TV is the only HOME
   left (Google's home and setup app switched off; FallbackHome and setup wizards do not count). Setup says it stays on,
   `POST /api/home {"on": false}` answers 409 `only_home`. Opt in by switching Google's home off; upstream's rule stays the default.

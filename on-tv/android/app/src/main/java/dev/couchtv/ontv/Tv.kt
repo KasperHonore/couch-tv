@@ -92,15 +92,21 @@ object Tv {
         // The store's ordinary LAUNCHER activity opens "Your Apps & Games", not the storefront.
         val store = Intent("com.amazon.venezia.ade.FEATURED_LAUNCH").setPackage(pkg)
             .takeIf { pkg == "com.amazon.venezia" && pm.resolveActivity(it, 0) != null }
-        return store ?: pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
+        val i = store ?: pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
+        if (LaunchRules.startsFresh(pkg, front = null)) i?.addFlags(LaunchRules.FRESH)
+        return i
     }
 
     /** Opens an app. ADB when connected (works from the background on every TV), else an intent. */
     fun launchPackage(pkg: String): String {
         val i = launchIntent(pkg) ?: throw ApiError(404, "$pkg is not installed on the TV")
         val comp = i.component
+        // Already on screen (a phone or a remote button asked for it again): never restart a film that is playing.
+        val fresh = pkg == LaunchRules.MOONFIN && LaunchRules.startsFresh(pkg, frontPackage())
+        if (!fresh) i.flags = i.flags and Intent.FLAG_ACTIVITY_CLEAR_TASK.inv()
         if (Adb.connected && comp != null) {
-            val out = Adb.shell("am start -n ${comp.packageName}/${comp.className} -a android.intent.action.MAIN -f 0x10200000", 12_000)
+            val flags = "0x" + Integer.toHexString(LaunchRules.flags(fresh))
+            val out = Adb.shell("am start -n ${comp.packageName}/${comp.className} -a android.intent.action.MAIN -f $flags", 12_000)
             if (!out.contains("Error")) return "adb"
         }
         start(i)
